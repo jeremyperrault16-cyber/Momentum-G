@@ -47,7 +47,7 @@ export interface DayRecord {
   gratitudeLootNote: string;
 
   // Fitness & Finance Telemetry
-  calBurn: number; // Lvl 15 awards 0.01 XP/kcal up to 4,000 kcal = 40 XP
+  calBurn: number; // Active Calories: Lvl 15 awards 0.04 XP/kcal up to 1,000 kcal = 40 XP
   calIn: number;
   km: number;
   cad: number;
@@ -164,4 +164,31 @@ export interface RoadmapMilestone {
   dailyXpBoost?: number;
   viewTarget?: AppView;
   funStatKey?: string;
+}
+
+export interface GarminSyncDebug {
+  date: string;
+  syncedAt: string;
+  statusCodes: {
+    summary: number | null;
+    legacySummary: number | null;
+    weight: number | null;
+    nutrition: number | null;
+    activities: number | null;
+    wellnessActivities: number | null;
+  };
+  activeCalSource: string;
+  activeKilocalories: number | null;
+  totalKilocalories: number | null;
+  bmrKilocalories: number | null;
+  activityCaloriesToday: number | null;
+  summaryDate: string | null;
+  summaryKeys: string[];
+  latestWeightKg: number | null;
+  latestWeightDate: string | null;
+  weightEntriesFound: number;
+  weightSource: string;
+  foodCalories: number | null;
+  runKmToday: number | null;
+  runActivitiesCount: number;
 }

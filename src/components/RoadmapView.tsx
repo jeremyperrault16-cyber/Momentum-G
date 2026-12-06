@@ -56,7 +56,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
 
   const dailyXpBoosts = [
     { level: 14, label: 'Boss Battle Focus Sprint', boost: 25 },
-    { level: 15, label: 'Calories Spent XP (0.01/kcal)', boost: 40 },
+    { level: 15, label: 'Active Calories XP (0.04/kcal)', boost: 40 },
     { level: 33, label: 'Gratitude Loot Drop', boost: 25 },
     { level: 45, label: 'Under-Budget Day Bonus', boost: 30 },
   ];

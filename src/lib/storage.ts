@@ -21,7 +21,10 @@ export function dateOffset(days = 0): string {
   const dt = new Date();
   dt.setHours(12, 0, 0, 0);
   dt.setDate(dt.getDate() + days);
-  return dt.toISOString().slice(0, 10);
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, '0');
+  const d = String(dt.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
 }
 
 export function todayKey(): string {

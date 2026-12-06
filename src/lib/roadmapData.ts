@@ -105,7 +105,7 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     xpRequired: xpForLevel(15),
     type: 'Fun Info Segment',
     title: 'Fun Stat: Running Distance Map + Calorie XP',
-    description: 'Maps total km across Canada and unlocks 0.01 XP per calorie burned (+40 XP/day).',
+    description: 'Maps total km across Canada and unlocks 0.04 XP per active calorie burned (up to 1,000 kcal = +40 XP/day).',
     pillar: 'fitness',
     dailyXpBoost: 40,
     funStatKey: 'canadaRun',

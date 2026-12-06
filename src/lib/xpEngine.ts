@@ -25,8 +25,8 @@ export const ACTION_CAPS = {
   CHECKIN_NIGHT_XP: 15,
   CHECKIN_JOURNAL_XP: 10,
   CHECKIN_ALL4_BONUS_XP: 15, // Total = 65 XP
-  CALORIE_RATE: 0.01, // Lvl 15, cap 4000 kcal = 40 XP
-  CALORIE_CAP_KCAL: 4000,
+  CALORIE_RATE: 0.04, // Lvl 15, cap 1,000 active kcal = 40 XP
+  CALORIE_CAP_KCAL: 1000,
   CALORIE_MAX_XP: 40,
   GRATITUDE_LOOT_XP: 25, // Lvl 33, cap 1
   UNDER_BUDGET_XP: 30, // Lvl 45, cap 1
@@ -252,7 +252,7 @@ export function calcDayXPBreakdown(
   const checkinsCompletedCount =
     (mXp > 0 ? 1 : 0) + (nXp > 0 ? 1 : 0) + (eXp > 0 ? 1 : 0) + (jXp > 0 ? 1 : 0);
 
-  // 6. xp per calories spent (Lvl 15 | Fitness | 0.01 XP/kcal, cap 4000 kcal = 40 XP)
+  // 6. xp per active calories spent (Lvl 15 | Fitness | 0.04 XP/kcal, cap 1,000 kcal = 40 XP)
   const calUnlocked = activeLevel >= 15;
   const calUses = Math.min(
     ACTION_CAPS.CALORIE_CAP_KCAL,
@@ -363,7 +363,7 @@ export function calcDayXPBreakdown(
     },
     {
       id: 'calories',
-      label: 'Calories Spent XP',
+      label: 'Active Calories XP',
       pillar: 'fitness',
       unlockLevel: 15,
       unlocked: calUnlocked,
@@ -371,7 +371,7 @@ export function calcDayXPBreakdown(
       cap: ACTION_CAPS.CALORIE_CAP_KCAL,
       xpEarned: calXp,
       maxXp: 40,
-      unitLabel: `${calUses.toLocaleString()}/4,000 kcal`,
+      unitLabel: `${calUses.toLocaleString()}/1,000 kcal`,
     },
     {
       id: 'gratitudeLoot',

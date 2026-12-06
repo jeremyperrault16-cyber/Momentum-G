@@ -436,8 +436,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <h2 className="text-base font-bold text-[var(--text)]">Energy & Fitness</h2>
             <div className="font-mono-num text-xs text-[var(--muted)]">
               {activeLevel >= 15
-                ? `Calorie XP active · +${calAction?.xpEarned ?? 0}/40 XP (0.01 XP/kcal)`
-                : `Calorie XP (+40/day) unlocks at Level 15`}
+                ? `Active Calorie XP · +${calAction?.xpEarned ?? 0}/40 XP (0.04 XP/kcal)`
+                : `Active Calorie XP (+40/day) unlocks at Level 15`}
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -491,7 +491,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
               />
             </svg>
             <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
-              {burnPct}% Burned
+              {burnPct}% Active
             </div>
             <div className="font-mono-num text-xs text-[var(--muted)]">
               {today.calBurn.toLocaleString()} / {burnGoal.toLocaleString()} kcal
@@ -564,7 +564,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             onClick={onQuickAddBurn}
             className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] transition-transform hover:bg-[var(--surface-hover)] active:scale-95"
           >
-            +200 kcal Burn{activeLevel >= 15 ? ' (+2 XP)' : ''}
+            +200 kcal Burn{activeLevel >= 15 ? ' (+8 XP)' : ''}
           </button>
           <button
             type="button"

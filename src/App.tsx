@@ -15,6 +15,7 @@ import type {
   AppView,
   CustomActionConfig,
   DayRecord,
+  GarminSyncDebug,
   MomentumGoals,
   MomentumStore,
   ReminderTimes,
@@ -109,16 +110,16 @@ export default function App() {
     items: RoadmapMilestone[];
   }>({ level: null, items: [] });
 
-  // Garmin sync state
+  // Garmin sync state (manual sync only)
   const [garminSyncing, setGarminSyncing] = useState(false);
   const [garminStatus, setGarminStatus] = useState<{ msg: string; error: boolean } | null>(
     null
   );
+  const [garminDebug, setGarminDebug] = useState<GarminSyncDebug | null>(null);
 
   const isOnline = useOnlineStatus();
   const toastTimer = useRef<number | null>(null);
   const fxCounter = useRef(0);
-  const lastGarminAutoSyncRef = useRef<number>(0);
   const garminSyncingRef = useRef<boolean>(false);
 
   const navigateTo = useCallback(
@@ -437,20 +438,16 @@ export default function App() {
       .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
 
   const handleSyncGarmin = useCallback(
-    async (overrideKey?: string, options?: { silent?: boolean }) => {
+    async (overrideKey?: string) => {
       if (garminSyncingRef.current) return;
-      const silent = Boolean(options?.silent);
       const hasOverride = typeof overrideKey === 'string';
       const key = cleanGarminKey(hasOverride ? overrideKey : store.garminKey || '');
-      if (silent && !key) return;
       if (hasOverride && key && key !== store.garminKey) {
         setStore((p) => ({ ...p, garminKey: key }));
       }
       garminSyncingRef.current = true;
       setGarminSyncing(true);
-      if (!silent) {
-        setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
-      }
+      setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
       try {
         const res = await fetch('/api/garmin', {
           method: 'POST',
@@ -461,18 +458,26 @@ export default function App() {
           body: JSON.stringify({ date: todayKey(), apiKey: key }),
         });
         if (res.status === 404) {
-          if (!silent) {
-            setGarminStatus({
-              msg: 'Garmin edge function not found on this host — redeploy Netlify with netlify/edge-functions/garmin.js.',
-              error: true,
-            });
-            showToast('Garmin sync function not live yet');
-          }
+          setGarminStatus({
+            msg: 'Garmin edge function not found on this host — redeploy Netlify with netlify/edge-functions/garmin.js.',
+            error: true,
+          });
+          showToast('Garmin sync function not live yet');
           return;
         }
         const data = await res.json().catch(() => null);
         if (res.ok && data && data.ok) {
-          lastGarminAutoSyncRef.current = Date.now();
+          const syncedTime = new Date().toLocaleTimeString([], {
+            hour: 'numeric',
+            minute: '2-digit',
+          });
+          if (data.debug && typeof data.debug === 'object') {
+            setGarminDebug({
+              ...data.debug,
+              syncedAt: syncedTime,
+            });
+          }
+
           const keyToday = todayKey();
           const prevCalBurn = Number(today.calBurn || 0);
           const nextCalBurn =
@@ -483,8 +488,6 @@ export default function App() {
           const nextKg = data.kg != null && Number(data.kg) > 0 ? Number(data.kg) : null;
           const recentRunKm: Record<string, number> =
             data.recentRunKm && typeof data.recentRunKm === 'object' ? data.recentRunKm : {};
-          const recentCalBurn: Record<string, number> =
-            data.recentCalBurn && typeof data.recentCalBurn === 'object' ? data.recentCalBurn : {};
 
           const prevCalXp =
             effectiveLevel >= 15
@@ -506,10 +509,10 @@ export default function App() {
                   )
                 )
               : prevCalXp;
-          const gainedPassiveXp = Math.max(0, nextCalXp - prevCalXp);
+          const gainedXp = Math.max(0, nextCalXp - prevCalXp);
 
           const got: string[] = [];
-          if (nextCalBurn !== null) got.push(`${nextCalBurn.toLocaleString()} kcal out`);
+          if (nextCalBurn !== null) got.push(`${nextCalBurn.toLocaleString()} active kcal`);
           if (nextCalIn !== null) got.push(`${nextCalIn.toLocaleString()} kcal in`);
           if (nextKm !== null) got.push(`${nextKm.toFixed(1)} km run`);
           if (nextKg !== null) got.push(`${nextKg.toFixed(1)} kg`);
@@ -525,7 +528,7 @@ export default function App() {
             curToday.summary = buildDaySummary(curToday);
             nextDays[keyToday] = curToday;
 
-            // Backfill recent 7d running km & burn for past days that were still empty
+            // Backfill recent 7d running km for past days that had lower recorded distance
             for (const [dKey, runVal] of Object.entries(recentRunKm)) {
               if (dKey === keyToday || typeof runVal !== 'number' || runVal <= 0) continue;
               const existing = nextDays[dKey] ? { ...nextDays[dKey] } : createEmptyDay();
@@ -533,15 +536,6 @@ export default function App() {
                 existing.km = runVal;
                 existing.summary = buildDaySummary(existing);
                 nextDays[dKey] = existing;
-              }
-            }
-            for (const [dKey, burnVal] of Object.entries(recentCalBurn)) {
-              if (dKey === keyToday || typeof burnVal !== 'number' || burnVal <= 0) continue;
-              const existing = nextDays[dKey];
-              if (existing && Number(existing.calBurn || 0) === 0) {
-                const updated = { ...existing, calBurn: burnVal };
-                updated.summary = buildDaySummary(updated);
-                nextDays[dKey] = updated;
               }
             }
 
@@ -552,26 +546,22 @@ export default function App() {
             };
           });
 
-          const syncedTime = new Date().toLocaleTimeString([], {
-            hour: 'numeric',
-            minute: '2-digit',
-          });
-          const xpNote = gainedPassiveXp > 0 ? ` · +${gainedPassiveXp} XP` : '';
+          const xpNote = gainedXp > 0 ? ` · +${gainedXp} XP` : '';
           const summary = got.length
             ? `Garmin synced (${syncedTime}): ${got.join(' · ')}${xpNote}`
-            : `Connected to Garmin (${syncedTime}), no metrics logged for today yet.`;
+            : `Connected to Garmin (${syncedTime}), no metrics found for today yet. Check Sync Details in Setup.`;
 
           setGarminStatus({ msg: summary, error: false });
 
-          if (gainedPassiveXp > 0) {
+          if (gainedXp > 0) {
             triggerHaptic(12);
             setPulseTick((t) => t + 1);
-            spawnPop(`+${gainedPassiveXp} XP Garmin`, 'warm');
-            showToast(`Garmin passive sync · +${gainedPassiveXp} XP`);
-          } else if (!silent) {
+            spawnPop(`+${gainedXp} XP Garmin`, 'warm');
+            showToast(`Garmin synced · +${gainedXp} XP`);
+          } else {
             showToast(got.length ? `Garmin synced: ${got.join(' · ')}` : summary);
           }
-        } else if (!silent) {
+        } else {
           const baseErr =
             data?.error || 'Garmin sync failed. Check your Personal API Key in Setup.';
           const errMsg = data?.detail ? `${baseErr} (${data.detail})` : baseErr;
@@ -579,13 +569,11 @@ export default function App() {
           showToast('Garmin sync failed');
         }
       } catch {
-        if (!silent) {
-          setGarminStatus({
-            msg: 'Could not reach Garmin sync endpoint. Use Edit All for manual logging.',
-            error: true,
-          });
-          showToast('Garmin connection failed');
-        }
+        setGarminStatus({
+          msg: 'Could not reach Garmin sync endpoint. Use Edit All for manual logging.',
+          error: true,
+        });
+        showToast('Garmin connection failed');
       } finally {
         garminSyncingRef.current = false;
         setGarminSyncing(false);
@@ -593,32 +581,6 @@ export default function App() {
     },
     [effectiveLevel, showToast, spawnPop, store.garminKey, today.calBurn]
   );
-
-  // Passive Garmin auto-sync: on open, when returning to the app (>5m), and every 10m while active
-  useEffect(() => {
-    if (!isOnline || !store.garminKey) return;
-
-    const maybeAutoSync = (minGapMs: number) => {
-      if (document.visibilityState === 'hidden') return;
-      if (Date.now() - lastGarminAutoSyncRef.current < minGapMs) return;
-      void handleSyncGarmin(undefined, { silent: true });
-    };
-
-    const initialTimer = window.setTimeout(() => maybeAutoSync(60_000), 1200);
-    const intervalId = window.setInterval(() => maybeAutoSync(10 * 60_000), 10 * 60_000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') {
-        maybeAutoSync(5 * 60_000);
-      }
-    };
-    document.addEventListener('visibilitychange', onVisible);
-
-    return () => {
-      window.clearTimeout(initialTimer);
-      window.clearInterval(intervalId);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [isOnline, store.garminKey, handleSyncGarmin]);
 
   const todayFormatted = useMemo(
     () =>
@@ -689,7 +651,7 @@ export default function App() {
             >
               <span>Momentum</span>
               <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
-                1.2
+                1.3
               </span>
             </motion.button>
 
@@ -832,11 +794,11 @@ export default function App() {
                           d.calBurn = Number(d.calBurn || 0) + 200;
                         },
                         effectiveLevel >= 15
-                          ? '+200 kcal burned (+2 XP toward 40 XP cap)'
-                          : '+200 kcal burned logged',
+                          ? '+200 active kcal (+8 XP toward 40 XP cap)'
+                          : '+200 active kcal logged',
                         effectiveLevel >= 15
                       );
-                      spawnPop(effectiveLevel >= 15 ? '+2 XP' : '+200 kcal', 'warm', e);
+                      spawnPop(effectiveLevel >= 15 ? '+8 XP' : '+200 kcal', 'warm', e);
                     }}
                     onSyncGarmin={() => handleSyncGarmin()}
                     onUpdateToday={(updater, msg, e) => {
@@ -919,6 +881,7 @@ export default function App() {
                     realTotalXp={realTotalXp}
                     garminSyncing={garminSyncing}
                     garminStatus={garminStatus}
+                    garminDebug={garminDebug}
                     onSetSimulatorLevel={(lvl) => {
                       setStore((p) => ({ ...p, simulatorLevel: lvl }));
                       showToast(lvl ? `Previewing Level ${lvl}` : 'Returned to real XP');

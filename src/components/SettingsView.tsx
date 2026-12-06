@@ -1,6 +1,8 @@
 import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
 import {
   Bell,
+  ChevronDown,
   Crown,
   Download,
   Eye,
@@ -14,7 +16,13 @@ import {
   Trash2,
   Watch,
 } from 'lucide-react';
-import type { MomentumGoals, MomentumStore, ReminderTimes, ThemeMode } from '../lib/types';
+import type {
+  GarminSyncDebug,
+  MomentumGoals,
+  MomentumStore,
+  ReminderTimes,
+  ThemeMode,
+} from '../lib/types';
 import { MAX_LEVEL, xpForLevel } from '../lib/xpEngine';
 import { usePWAInstall } from '../lib/usePWA';
 
@@ -25,6 +33,7 @@ interface SettingsViewProps {
   realTotalXp: number;
   garminSyncing: boolean;
   garminStatus: { msg: string; error: boolean } | null;
+  garminDebug: GarminSyncDebug | null;
   onSetSimulatorLevel: (lvl: number | null) => void;
   onSetTheme: (theme: ThemeMode) => void;
   onSaveGoals: (goals: MomentumGoals) => void;
@@ -66,6 +75,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   realTotalXp,
   garminSyncing,
   garminStatus,
+  garminDebug,
   onSetSimulatorLevel,
   onSetTheme,
   onSaveGoals,
@@ -81,6 +91,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [timesDraft, setTimesDraft] = useState<ReminderTimes>(store.times);
   const [garminKeyDraft, setGarminKeyDraft] = useState(store.garminKey);
   const [showGarminKey, setShowGarminKey] = useState(false);
+  const [showGarminDetails, setShowGarminDetails] = useState(false);
   const [notifStatus, setNotifStatus] = useState(
     'Alerts run while installed as a PWA on mobile or desktop.'
   );
@@ -340,7 +351,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--muted)]">
-              Burn Goal (kcal)
+              Active Burn Goal (kcal)
             </label>
             <input
               type="number"
@@ -483,8 +494,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Garmin Connect Sync
         </h2>
         <p className="text-xs text-[var(--muted)]">
-          Paste your Garmin Personal API Key below (or configure{' '}
-          <code className="font-mono-num">GARMIN_PERSONAL_API_KEY</code> in Netlify).
+          Manual sync only — tap Sync Garmin Now (or Garmin Sync on Today) to pull Active Calories,
+          Calories In, Running km, and your latest weight.
         </p>
         <div className="relative">
           <input
@@ -533,6 +544,124 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {garminStatus.msg}
           </p>
         )}
+
+        {/* Collapsible Garmin Sync Details (zero secrets exposed) */}
+        <div className="pt-1">
+          <button
+            type="button"
+            onClick={() => setShowGarminDetails((s) => !s)}
+            className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+          >
+            <span>Sync Details</span>
+            <ChevronDown
+              className={`h-3.5 w-3.5 transition-transform ${showGarminDetails ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          <AnimatePresence initial={false}>
+            {showGarminDetails && (
+              <motion.div
+                key="garmin-sync-details"
+                initial={{ opacity: 0, height: 0, y: -4 }}
+                animate={{ opacity: 1, height: 'auto', y: 0 }}
+                exit={{ opacity: 0, height: 0, y: -4 }}
+                transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                className="overflow-hidden"
+              >
+                <div className="momentum-surface font-mono-num mt-2.5 space-y-2 rounded-2xl p-3.5 text-[11px] text-[var(--muted)]">
+                  {garminDebug ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-soft)] pb-2 text-[var(--text)]">
+                        <span>Date: {garminDebug.date}</span>
+                        <span>Synced: {garminDebug.syncedAt}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                        <div>
+                          Active kcal:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.activeKilocalories ?? '—'}
+                          </span>
+                        </div>
+                        <div>
+                          Activity kcal:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.activityCaloriesToday ?? '—'}
+                          </span>
+                        </div>
+                        <div>
+                          Total / BMR:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.totalKilocalories ?? '—'} /{' '}
+                            {garminDebug.bmrKilocalories ?? '—'}
+                          </span>
+                        </div>
+                        <div>
+                          Food kcal:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.foodCalories ?? '—'}
+                          </span>
+                        </div>
+                        <div>
+                          Weight:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.latestWeightKg != null
+                              ? `${garminDebug.latestWeightKg} kg`
+                              : '—'}
+                          </span>
+                        </div>
+                        <div>
+                          Weight Date:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.latestWeightDate ?? '—'} ({garminDebug.weightEntriesFound})
+                          </span>
+                        </div>
+                        <div>
+                          Run km today:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.runKmToday ?? 0} km
+                          </span>
+                        </div>
+                        <div>
+                          7d Runs found:{' '}
+                          <span className="text-[var(--text)]">
+                            {garminDebug.runActivitiesCount}
+                          </span>
+                        </div>
+                      </div>
+                      <div className="border-t border-[var(--border-soft)] pt-2 leading-relaxed">
+                        <div>
+                          Cal source:{' '}
+                          <span className="text-[var(--text)]">{garminDebug.activeCalSource}</span>
+                        </div>
+                        <div>
+                          Weight source:{' '}
+                          <span className="text-[var(--text)]">{garminDebug.weightSource}</span>
+                        </div>
+                        <div>
+                          HTTP codes: sum={garminDebug.statusCodes.summary ?? '—'}
+                          {garminDebug.statusCodes.legacySummary != null
+                            ? `, leg=${garminDebug.statusCodes.legacySummary}`
+                            : ''}
+                          , wt={garminDebug.statusCodes.weight ?? '—'}, food=
+                          {garminDebug.statusCodes.nutrition ?? '—'}, act=
+                          {garminDebug.statusCodes.activities ?? '—'}, well=
+                          {garminDebug.statusCodes.wellnessActivities ?? '—'}
+                        </div>
+                        {garminDebug.summaryKeys.length > 0 && (
+                          <div className="mt-1 break-all opacity-80">
+                            Keys: {garminDebug.summaryKeys.join(', ')}
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  ) : (
+                    <p>Tap Sync Garmin Now to inspect live Garmin endpoint values here.</p>
+                  )}
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </div>
       </section>
 
       {/* 7. RESET DATA */}
