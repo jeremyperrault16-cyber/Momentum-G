@@ -1,0 +1,1415 @@
+import React, { useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  Brain,
+  Check,
+  ChevronDown,
+  Dumbbell,
+  Gift,
+  Link2,
+  Lock,
+  Plus,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  Wallet,
+} from 'lucide-react';
+import type {
+  CustomActionConfig,
+  DayRecord,
+  DayXpBreakdown,
+  MomentumStore,
+  Pillar,
+} from '../lib/types';
+import {
+  ACTION_CAPS,
+  PILLAR_META,
+  calcDayXPBreakdown,
+  hasAllFourCheckins,
+  xpForLevel,
+} from '../lib/xpEngine';
+import {
+  MOODS,
+  MORNING_QUOTES,
+  dateOffset,
+  todayKey,
+  triggerHaptic,
+} from '../lib/storage';
+import { getDailyLootPrompt, getDailySideQuest } from '../lib/roadmapData';
+import { FocusTimers } from './FocusTimers';
+
+interface TodayViewProps {
+  store: MomentumStore;
+  today: DayRecord;
+  todayBreakdown: DayXpBreakdown;
+  activeLevel: number;
+  effectiveXp: number;
+  weeklyKm: number;
+  spendStreak: number;
+  noSpendWeekends: number;
+  garminSyncing: boolean;
+  garminStatus: { msg: string; error: boolean } | null;
+  onLogPushupSet: (e?: React.MouseEvent) => void;
+  onLogFocusBlock: (e?: React.MouseEvent) => void;
+  onDefeatBossBattle: (e?: React.MouseEvent) => void;
+  onUpdateBossTask: (name: string) => void;
+  onClaimZeroSpend: (e?: React.MouseEvent) => void;
+  onClaimUnderBudget: (e?: React.MouseEvent) => void;
+  onAddSpend: (amt: number, e?: React.MouseEvent) => void;
+  onOpenHealthModal: (title: string) => void;
+  onQuickAddKm: (e?: React.MouseEvent) => void;
+  onQuickAddBurn: (e?: React.MouseEvent) => void;
+  onSyncGarmin: () => void;
+  onUpdateToday: (updater: (d: DayRecord) => void, toast?: string, e?: React.MouseEvent) => void;
+  onClaimGratitudeLoot: (note: string, e?: React.MouseEvent) => void;
+  onToggleSideQuest: (e?: React.MouseEvent) => void;
+  onToggleCustomAction: (e?: React.MouseEvent) => void;
+  onUpdateCustomActionConfig: (cfg: CustomActionConfig) => void;
+  onOpenRoadmap: () => void;
+}
+
+type CheckinTab = 'morning' | 'noon' | 'night' | 'journal';
+
+function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
+  if (!pts.length) return '';
+  if (pts.length === 1) return `M ${pts[0].x} ${pts[0].y}`;
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i];
+    const p1 = pts[i + 1];
+    const cx = ((p0.x + p1.x) / 2).toFixed(1);
+    d += ` C ${cx} ${p0.y.toFixed(1)}, ${cx} ${p1.y.toFixed(1)}, ${p1.x.toFixed(1)} ${p1.y.toFixed(1)}`;
+  }
+  return d;
+}
+
+export const TodayView: React.FC<TodayViewProps> = ({
+  store,
+  today,
+  todayBreakdown,
+  activeLevel,
+  effectiveXp,
+  weeklyKm,
+  spendStreak,
+  noSpendWeekends,
+  garminSyncing,
+  garminStatus,
+  onLogPushupSet,
+  onLogFocusBlock,
+  onDefeatBossBattle,
+  onUpdateBossTask,
+  onClaimZeroSpend,
+  onClaimUnderBudget,
+  onAddSpend,
+  onOpenHealthModal,
+  onQuickAddKm,
+  onQuickAddBurn,
+  onSyncGarmin,
+  onUpdateToday,
+  onClaimGratitudeLoot,
+  onToggleSideQuest,
+  onToggleCustomAction,
+  onUpdateCustomActionConfig,
+  onOpenRoadmap,
+}) => {
+  const [activeTab, setActiveTab] = useState<CheckinTab | null>(null);
+  const [spendGraphOpen, setSpendGraphOpen] = useState(false);
+  const [customCadInput, setCustomCadInput] = useState('');
+  const [showCustomCad, setShowCustomCad] = useState(false);
+  const [morningQuote, setMorningQuote] = useState('');
+  const [lootDraft, setLootDraft] = useState(today.gratitudeLootNote || '');
+  const [editingCustomKey, setEditingCustomKey] = useState(false);
+  const [customLabelDraft, setCustomLabelDraft] = useState(store.customAction.label);
+  const [customXpDraft, setCustomXpDraft] = useState(String(store.customAction.xp));
+
+  const todayDateStr = todayKey();
+  const sideQuest = useMemo(() => getDailySideQuest(todayDateStr), [todayDateStr]);
+  const lootPrompt = useMemo(() => getDailyLootPrompt(todayDateStr), [todayDateStr]);
+
+  // 7-day heatmap data (Level 5)
+  const heatmapDays = useMemo(() => {
+    const rows: Array<{
+      date: string;
+      label: string;
+      pillars: Record<Pillar, boolean>;
+    }> = [];
+    for (let i = 6; i >= 0; i--) {
+      const k = dateOffset(-i);
+      const dt = new Date(k + 'T12:00:00');
+      const d = store.days[k];
+      const bd = calcDayXPBreakdown(d, activeLevel, store.goals.cad, store.customAction.xp);
+      rows.push({
+        date: k,
+        label: dt.toLocaleDateString('en-CA', { weekday: 'narrow' }),
+        pillars: {
+          finance: bd.pillars.finance.earnedXp > 0,
+          fitness: bd.pillars.fitness.earnedXp > 0,
+          mindfulness: bd.pillars.mindfulness.earnedXp > 0,
+          focus: bd.pillars.focus.earnedXp > 0,
+        },
+      });
+    }
+    return rows;
+  }, [store.days, activeLevel, store.goals.cad, store.customAction.xp]);
+
+  // 7-day CAD graph (Level 3)
+  const spendChart = useMemo(() => {
+    const vals: number[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const d = store.days[dateOffset(-i)];
+      vals.push(d ? Number(d.cad || 0) : 0);
+    }
+    const maxVal = Math.max(Number(store.goals.cad) || 35, ...vals, 10);
+    const w = 360;
+    const h = 132;
+    const pad = 14;
+    const coords = vals.map((v, i) => ({
+      x: pad + (i / 6) * (w - pad * 2),
+      y: h - pad - (v / maxVal) * (h - pad * 2),
+    }));
+    const line = buildSmoothPath(coords);
+    const area = `${line} L ${coords[coords.length - 1].x.toFixed(1)} ${(h - pad).toFixed(1)} L ${coords[0].x.toFixed(1)} ${(h - pad).toFixed(1)} Z`;
+    const sum7 = vals.reduce((a, b) => a + b, 0);
+    return { coords, line, area, sum7 };
+  }, [store.days, store.goals.cad]);
+
+  const burnGoal = Math.max(1, Number(store.goals.burn || 600));
+  const inGoal = Math.max(1, Number(store.goals.in || 2200));
+  const kmGoal = Math.max(1, Number(store.goals.km || 30));
+  const cadLimit = Math.max(1, Number(store.goals.cad || 35));
+
+  const burnPct = Math.round((Number(today.calBurn || 0) / burnGoal) * 100);
+  const inPct = Math.round((Number(today.calIn || 0) / inGoal) * 100);
+  const spendPct = Math.round((Number(today.cad || 0) / cadLimit) * 100);
+
+  const pushupAction = todayBreakdown.actions.find((a) => a.id === 'pushups');
+  const focusAction = todayBreakdown.actions.find((a) => a.id === 'focus15');
+  const calAction = todayBreakdown.actions.find((a) => a.id === 'calories');
+  const isWithinBudget = Number(today.cad || 0) <= cadLimit;
+
+  // Discipline Chain (Lvl 28): pushups + focus + any check-in
+  const chainSteps = [
+    { label: '10 Push-ups', done: (today.pushupSets || 0) >= 1 },
+    { label: '15m Focus', done: (today.focusBlocks || 0) >= 1 },
+    {
+      label: 'Check-In',
+      done: Boolean(today.morningDone || today.noonDone || today.nightDone || today.journalDone),
+    },
+  ];
+  const chainCompleteCount = chainSteps.filter((s) => s.done).length;
+
+  const [planDrafts, setPlanDrafts] = useState<string[]>(() =>
+    [0, 1, 2, 3, 4].map((i) => today.plans[i]?.text || '')
+  );
+
+  const handleSaveMorning = () => {
+    const first = !today.morningDone;
+    const wasAll4 = hasAllFourCheckins(today);
+    const quote = MORNING_QUOTES[Math.floor(Math.random() * MORNING_QUOTES.length)];
+    setMorningQuote(quote);
+    onUpdateToday(
+      (d) => {
+        const prevDone: Record<string, boolean> = {};
+        (d.plans || []).forEach((p) => {
+          prevDone[p.text] = p.done;
+        });
+        d.plans = planDrafts
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .map((text) => ({ text, done: Boolean(prevDone[text]) }));
+        d.morningDone = true;
+      },
+      first
+        ? !wasAll4 &&
+          today.noonDone &&
+          today.nightDone &&
+          today.journalDone &&
+          today.freeJournal.trim()
+          ? 'Morning saved · +15 XP + 15 XP All-4 Bonus!'
+          : 'Morning logged · +15 XP'
+        : 'Morning updated'
+    );
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* 1. QUICK XP KEYS (CAPPED DAILY ACTIONS) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-bold text-[var(--text)]">Quick XP Actions</h2>
+          <span className="font-mono-num text-xs text-[var(--muted)]">
+            {today.pushups} push-ups · {today.focusMin}m focus
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {/* 10 Push-ups (Lvl 1 | 10 XP x 5 = 50 XP) */}
+          <motion.button
+            type="button"
+            whileHover={{ y: -1.5 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+            onClick={(e) => onLogPushupSet(e)}
+            className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-[var(--accent-2)]">
+                <Dumbbell className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-[var(--text)]">
+                  10 Push-ups
+                </div>
+                <div className="font-mono-num text-xs text-[var(--muted)]">
+                  Fitness · {pushupAction?.uses ?? 0}/{ACTION_CAPS.PUSHUP_SETS} sets ·{' '}
+                  {pushupAction?.xpEarned ?? 0}/50 XP
+                </div>
+              </div>
+            </div>
+            <span
+              className={`font-mono-num shrink-0 text-xs font-bold ${
+                (pushupAction?.uses ?? 0) >= ACTION_CAPS.PUSHUP_SETS
+                  ? 'text-[var(--muted)]'
+                  : 'text-[var(--accent-2)]'
+              }`}
+            >
+              {(pushupAction?.uses ?? 0) >= ACTION_CAPS.PUSHUP_SETS ? 'Capped' : '+10 XP'}
+            </span>
+          </motion.button>
+
+          {/* 15m Deep Focus (Lvl 1 | 10 XP x 5 = 50 XP) */}
+          <motion.button
+            type="button"
+            whileHover={{ y: -1.5 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+            onClick={(e) => onLogFocusBlock(e)}
+            className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-[var(--purple)]">
+                <Brain className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-[var(--text)]">
+                  15m Deep Focus
+                </div>
+                <div className="font-mono-num text-xs text-[var(--muted)]">
+                  Focus · {focusAction?.uses ?? 0}/{ACTION_CAPS.FOCUS_BLOCKS} blocks ·{' '}
+                  {focusAction?.xpEarned ?? 0}/50 XP
+                </div>
+              </div>
+            </div>
+            <span
+              className={`font-mono-num shrink-0 text-xs font-bold ${
+                (focusAction?.uses ?? 0) >= ACTION_CAPS.FOCUS_BLOCKS
+                  ? 'text-[var(--muted)]'
+                  : 'text-[var(--purple)]'
+              }`}
+            >
+              {(focusAction?.uses ?? 0) >= ACTION_CAPS.FOCUS_BLOCKS ? 'Capped' : '+10 XP'}
+            </span>
+          </motion.button>
+        </div>
+
+        {/* Level 22 Custom XP Action Builder */}
+        {activeLevel >= 22 && (
+          <div className="momentum-surface rounded-2xl p-3.5">
+            {editingCustomKey ? (
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold text-[var(--text)]">
+                  Edit Custom Habit Key (Level 22 · Max 1 key, max 25 XP/day)
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={customLabelDraft}
+                    onChange={(e) => setCustomLabelDraft(e.target.value)}
+                    placeholder="Habit name"
+                    className="momentum-input sm:col-span-2 !py-2 !text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={25}
+                    value={customXpDraft}
+                    onChange={(e) => setCustomXpDraft(e.target.value)}
+                    placeholder="XP (1-25)"
+                    className="momentum-input !py-2 !text-xs"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCustomKey(false)}
+                    className="min-h-[38px] rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanXp = Math.min(25, Math.max(1, Number(customXpDraft) || 15));
+                      onUpdateCustomActionConfig({
+                        label: customLabelDraft.trim() || 'Custom Habit',
+                        xp: cleanXp,
+                      });
+                      setEditingCustomKey(false);
+                    }}
+                    className="min-h-[38px] rounded-xl bg-[var(--accent-2)] px-4 text-xs font-bold text-[#05111f]"
+                  >
+                    Save Key
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleCustomAction}
+                  className="flex min-h-[44px] flex-1 items-center gap-2.5 text-left"
+                >
+                  <span
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
+                      today.customActionDone
+                        ? 'bg-[var(--accent-2)] text-[#05111f]'
+                        : 'bg-[var(--surface-strong)] text-[var(--accent)]'
+                    }`}
+                  >
+                    {today.customActionDone ? (
+                      <Check className="h-4 w-4" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-[var(--text)]">
+                      {store.customAction.label}
+                    </div>
+                    <div className="font-mono-num text-xs text-[var(--muted)]">
+                      Custom Key · Lvl 22 · +{store.customAction.xp} XP{' '}
+                      {today.customActionDone ? '· Done' : '· 0/1'}
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomLabelDraft(store.customAction.label);
+                    setCustomXpDraft(String(store.customAction.xp));
+                    setEditingCustomKey(true);
+                  }}
+                  className="min-h-[40px] rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+                >
+                  Edit
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 2. FOCUS TIMERS (LVL 2 & LVL 14) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex items-baseline justify-between">
+          <h2 className="text-base font-bold text-[var(--text)]">Focus Sprints</h2>
+          <span className="text-xs text-[var(--muted)]">
+            {activeLevel >= 14 ? '15m Bell & 45m Boss active' : 'Unlockable sprint timers'}
+          </span>
+        </div>
+        <FocusTimers
+          activeLevel={activeLevel}
+          totalXp={effectiveXp}
+          focusBlocksToday={today.focusBlocks || 0}
+          bossBattleDone={today.bossBattleDone}
+          bossTaskName={today.bossTaskName}
+          onCompleteFocusSprint={onLogFocusBlock}
+          onUpdateBossTask={onUpdateBossTask}
+          onDefeatBossBattle={onDefeatBossBattle}
+        />
+      </section>
+
+      {/* 3. ENERGY & FITNESS (+ LVL 15 CALORIE XP) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text)]">Energy & Fitness</h2>
+            <div className="font-mono-num text-xs text-[var(--muted)]">
+              {activeLevel >= 15
+                ? `Calorie XP active · +${calAction?.xpEarned ?? 0}/40 XP (0.01 XP/kcal)`
+                : `Calorie XP (+40/day) unlocks at Level 15`}
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onSyncGarmin}
+              disabled={garminSyncing}
+              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-60"
+            >
+              <RefreshCw className={`h-3.5 w-3.5 ${garminSyncing ? 'animate-spin text-[var(--accent)]' : ''}`} />
+              Garmin Sync
+            </button>
+            <button
+              type="button"
+              onClick={() => onOpenHealthModal('Edit Calories, km & kg')}
+              className="inline-flex min-h-[40px] items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+            >
+              Edit All
+            </button>
+          </div>
+        </div>
+
+        {garminStatus && (
+          <p
+            className="text-xs font-medium"
+            style={{ color: garminStatus.error ? 'var(--rose)' : 'var(--accent-2)' }}
+          >
+            {garminStatus.msg}
+          </p>
+        )}
+
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => onOpenHealthModal('Log Calories Out')}
+            className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+          >
+            <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="38" fill="none" stroke="var(--track)" strokeWidth="12" />
+              <circle
+                cx="50"
+                cy="50"
+                r="38"
+                fill="none"
+                stroke="var(--warm)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray="238.8"
+                strokeDashoffset={(238.8 * (1 - Math.min(1, burnPct / 100))).toFixed(2)}
+                className="transition-[stroke-dashoffset] duration-700 ease-out"
+              />
+            </svg>
+            <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
+              {burnPct}% Burned
+            </div>
+            <div className="font-mono-num text-xs text-[var(--muted)]">
+              {today.calBurn.toLocaleString()} / {burnGoal.toLocaleString()} kcal
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenHealthModal('Log Calories In')}
+            className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+          >
+            <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="38" fill="none" stroke="var(--track)" strokeWidth="12" />
+              <circle
+                cx="50"
+                cy="50"
+                r="38"
+                fill="none"
+                stroke="var(--accent-2)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray="238.8"
+                strokeDashoffset={(238.8 * (1 - Math.min(1, inPct / 100))).toFixed(2)}
+                className="transition-[stroke-dashoffset] duration-700 ease-out"
+              />
+            </svg>
+            <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
+              {inPct}% Cal In
+            </div>
+            <div className="font-mono-num text-xs text-[var(--muted)]">
+              {today.calIn.toLocaleString()} / {inGoal.toLocaleString()} kcal
+            </div>
+          </button>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onOpenHealthModal('Log Distance & Weight')}
+          className="momentum-surface w-full rounded-2xl p-3.5 text-left transition-colors hover:bg-[var(--surface-hover)]"
+        >
+          <div className="font-mono-num mb-2 flex items-center justify-between text-xs font-semibold">
+            <span className="text-[var(--text)]">
+              {today.km.toFixed(1)} km today · {Number(store.goals.kg || 78).toFixed(1)} kg
+            </span>
+            <span className="text-[var(--muted)]">
+              {weeklyKm.toFixed(1)} / {kmGoal} km (7d)
+            </span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-[var(--track)]">
+            <div
+              className="h-full rounded-full transition-[width] duration-500"
+              style={{
+                width: `${Math.min(100, (weeklyKm / kmGoal) * 100)}%`,
+                background: 'linear-gradient(90deg, #0284c7, var(--accent))',
+              }}
+            />
+          </div>
+        </button>
+
+        <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={onQuickAddKm}
+            className="min-h-[44px] rounded-xl bg-[var(--accent)]/15 px-3.5 text-xs font-bold text-[var(--accent)] transition-transform hover:bg-[var(--accent)]/25 active:scale-95"
+          >
+            +5 km Run
+          </button>
+          <button
+            type="button"
+            onClick={onQuickAddBurn}
+            className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] transition-transform hover:bg-[var(--surface-hover)] active:scale-95"
+          >
+            +200 kcal Burn{activeLevel >= 15 ? ' (+2 XP)' : ''}
+          </button>
+          <button
+            type="button"
+            onClick={() => onOpenHealthModal('Update Body Weight (kg)')}
+            className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] transition-transform hover:bg-[var(--surface-hover)] active:scale-95"
+          >
+            Log kg
+          </button>
+        </div>
+      </section>
+
+      {/* 4. FINANCE & CAD SPENDING (ZERO-SPEND LVL 1, TRACKER LVL 3, UNDER-BUDGET LVL 45) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-[var(--text)]">
+              <Wallet className="h-4 w-4 text-[var(--warm)]" />
+              Finance & CAD Spending
+            </h2>
+            <div className="font-mono-num text-xs text-[var(--muted)]">
+              {spendStreak}d discipline streak
+              {activeLevel >= 35 ? ` · ${noSpendWeekends} No-Spend Weekends` : ''}
+            </div>
+          </div>
+          {activeLevel >= 3 && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setSpendGraphOpen((o) => !o);
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+            >
+              7d Graph
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${spendGraphOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          )}
+        </div>
+
+        {/* Level 3 Gated Spending Tracker & Graph */}
+        {activeLevel >= 3 ? (
+          <div className="space-y-3">
+            <div className="momentum-surface rounded-2xl p-3.5">
+              <div className="font-mono-num mb-2 flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--text)]">
+                  {today.zeroSpendLocked && today.cad === 0
+                    ? `Zero-Spend locked · $0 / $${cadLimit} CAD`
+                    : `$${today.cad.toFixed(0)} CAD / $${cadLimit} CAD limit`}
+                </span>
+                <span className="text-[var(--muted)]">
+                  {today.zeroSpendLocked && today.cad === 0 ? 'Spendless' : `${spendPct}%`}
+                </span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-[var(--track)]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-500"
+                  style={{
+                    width: `${
+                      today.zeroSpendLocked && today.cad === 0
+                        ? 100
+                        : Math.min(100, spendPct)
+                    }%`,
+                    background:
+                      today.zeroSpendLocked && today.cad === 0
+                        ? 'linear-gradient(90deg, #10b981, var(--accent-2))'
+                        : today.cad > cadLimit
+                        ? 'linear-gradient(90deg, #e11d48, var(--rose))'
+                        : 'linear-gradient(90deg, #f59e0b, #fde68a)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <AnimatePresence initial={false}>
+              {spendGraphOpen && (
+                <motion.div
+                  key="spend-graph"
+                  initial={{ opacity: 0, height: 0, y: -6 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: -6 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                  className="overflow-hidden"
+                >
+                  <div className="momentum-surface rounded-2xl p-3.5">
+                    <svg className="block h-[132px] w-full overflow-visible" viewBox="0 0 360 132">
+                      <defs>
+                        <linearGradient id="cadSpendGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.32" />
+                          <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <motion.path
+                        d={spendChart.area}
+                        fill="url(#cadSpendGrad)"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.4 }}
+                      />
+                      <motion.path
+                        d={spendChart.line}
+                        fill="none"
+                        stroke="var(--warm)"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                      />
+                      {spendChart.coords.map((c, idx) => (
+                        <motion.circle
+                          key={idx}
+                          cx={c.x}
+                          cy={c.y}
+                          r="3.8"
+                          fill="var(--warm)"
+                          initial={{ scale: 0, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ delay: 0.1 + idx * 0.04, type: 'spring', stiffness: 450, damping: 24 }}
+                        />
+                      ))}
+                    </svg>
+                    <div className="font-mono-num mt-1 text-xs text-[var(--muted)]">
+                      Last 7 days total: ${spendChart.sum7.toFixed(0)} CAD (Avg $
+                      {(spendChart.sum7 / 7).toFixed(0)}/day)
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        ) : (
+          <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+            <div className="text-xs text-[var(--muted)]">
+              <strong className="text-[var(--text)]">CAD Spending Tracker & 7d Graph</strong>{' '}
+              unlocks at Level 3 ({Math.max(0, xpForLevel(3) - effectiveXp).toLocaleString()} XP
+              away). Zero-Spend Bonus is active below.
+            </div>
+            <Lock className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Zero-Spend Bonus — Active at Level 1 */}
+          <button
+            type="button"
+            onClick={onClaimZeroSpend}
+            className={`min-h-[44px] rounded-xl px-4 text-xs font-bold transition-transform active:scale-95 ${
+              today.zeroSpendLocked && today.cad === 0
+                ? 'bg-emerald-500/20 text-[var(--accent-2)]'
+                : 'bg-amber-500/18 text-[var(--warm)] hover:bg-amber-500/25'
+            }`}
+          >
+            {today.zeroSpendLocked && today.cad === 0
+              ? 'Zero-Spend Claimed (+65 XP)'
+              : 'Zero-Spend Day (+65 XP)'}
+          </button>
+
+          {/* Under-Budget Bonus — Unlocks at Level 45 */}
+          {activeLevel >= 45 ? (
+            <button
+              type="button"
+              onClick={onClaimUnderBudget}
+              disabled={!isWithinBudget}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-transform active:scale-95 disabled:opacity-40 ${
+                today.underBudgetClaimed && isWithinBudget
+                  ? 'bg-emerald-500/20 text-[var(--accent-2)]'
+                  : 'bg-[var(--surface-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {today.underBudgetClaimed && isWithinBudget
+                ? 'Under-Budget (+30 XP)'
+                : 'Under-Budget (+30 XP)'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenRoadmap}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-medium text-[var(--muted)]"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              Under-Budget (+30 XP · Lvl 45)
+            </button>
+          )}
+
+          {activeLevel >= 3 && (
+            <>
+              <button
+                type="button"
+                onClick={() => onAddSpend(5)}
+                className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
+              >
+                +$5
+              </button>
+              <button
+                type="button"
+                onClick={() => onAddSpend(15)}
+                className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
+              >
+                +$15
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCustomCad((s) => !s)}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)]"
+              >
+                <Plus className="h-3.5 w-3.5" /> CAD
+              </button>
+            </>
+          )}
+        </div>
+
+        <AnimatePresence initial={false}>
+          {showCustomCad && activeLevel >= 3 && (
+            <motion.form
+              key="custom-cad-form"
+              initial={{ opacity: 0, height: 0, y: -4 }}
+              animate={{ opacity: 1, height: 'auto', y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -4 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+              className="flex items-center gap-2 overflow-hidden"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const val = parseFloat(customCadInput);
+                if (!isNaN(val) && val > 0) {
+                  onAddSpend(val);
+                  setCustomCadInput('');
+                  setShowCustomCad(false);
+                }
+              }}
+            >
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={customCadInput}
+                onChange={(e) => setCustomCadInput(e.target.value)}
+                placeholder="Amount in CAD (e.g. 12.50)"
+                className="momentum-input !py-2.5"
+              />
+              <motion.button
+                type="submit"
+                whileTap={{ scale: 0.94 }}
+                className="min-h-[44px] shrink-0 rounded-xl bg-[var(--warm)] px-4 text-xs font-bold text-[#05111f]"
+              >
+                Add
+              </motion.button>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {/* 5. DAILY CHECK-IN (MINDFULNESS: 15/10/15/10 + 15 BONUS = 65 XP) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <div>
+            <h2 className="text-base font-bold text-[var(--text)]">Daily Check-In</h2>
+            <div className="font-mono-num text-xs text-[var(--muted)]">
+              15/10/15/10 XP + 15 All-4 Bonus ·{' '}
+              <span className="text-[var(--accent)]">
+                {todayBreakdown.checkinBreakdown.total}/65 XP today
+              </span>
+            </div>
+          </div>
+          <span className="text-xs text-[var(--muted)]">
+            {activeTab ? 'Tap tab to close' : 'Tap to open'}
+          </span>
+        </div>
+
+        <div className="grid grid-cols-4 gap-1.5 rounded-2xl bg-[var(--surface)] border border-[var(--border-soft)] p-1.5">
+          {(
+            [
+              { id: 'morning', label: 'Morning', xp: 15, done: today.morningDone },
+              { id: 'noon', label: 'Noon', xp: 10, done: today.noonDone },
+              { id: 'night', label: 'Night', xp: 15, done: today.nightDone },
+              {
+                id: 'journal',
+                label: 'Journal',
+                xp: 10,
+                done: today.journalDone && Boolean(today.freeJournal.trim()),
+              },
+            ] as const
+          ).map((t) => {
+            const isOpen = activeTab === t.id;
+            return (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  setActiveTab((prev) => (prev === t.id ? null : t.id));
+                }}
+                className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-xl px-1 py-2 text-center transition-colors ${
+                  isOpen ? 'text-[var(--bg)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
+                }`}
+              >
+                {isOpen && (
+                  <motion.span
+                    layoutId="checkinActiveTab"
+                    transition={{ type: 'spring', stiffness: 460, damping: 32 }}
+                    className="absolute inset-0 rounded-xl bg-[var(--text)] shadow-sm"
+                  />
+                )}
+                <span className="relative z-10 text-xs font-bold leading-tight">{t.label}</span>
+                <span
+                  className={`font-mono-num relative z-10 mt-0.5 text-[10px] font-semibold ${
+                    isOpen
+                      ? 'opacity-80'
+                      : t.done
+                      ? 'text-[var(--accent-2)]'
+                      : 'text-[var(--muted)]'
+                  }`}
+                >
+                  {t.done ? 'Done ✓' : `+${t.xp} XP`}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+
+        <AnimatePresence mode="wait" initial={false}>
+        {activeTab === 'morning' && (
+          <motion.div
+            key="tab-morning"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+            className="overflow-hidden"
+          >
+          <div className="momentum-surface space-y-3.5 rounded-2xl p-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                Morning Mood
+              </label>
+              <div className="grid grid-cols-5 gap-1.5">
+                {MOODS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onUpdateToday((d) => { d.morningMood = m.id; })}
+                    className={`flex min-h-[52px] flex-col items-center justify-center rounded-xl border text-[11px] transition-all ${
+                      today.morningMood === m.id
+                        ? 'border-transparent bg-[var(--accent-2)] font-bold text-[#05111f]'
+                        : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--text)]'
+                    }`}
+                  >
+                    <span className="text-base">{m.emoji}</span>
+                    <span>{m.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-xl bg-[var(--surface)] px-3.5 py-2.5 border border-[var(--border-soft)]">
+              <span className="text-xs font-medium text-[var(--muted)]">Happiness</span>
+              <input
+                type="range"
+                min={1}
+                max={10}
+                value={today.morningHappy}
+                onChange={(e) =>
+                  onUpdateToday((d) => {
+                    d.morningHappy = Number(e.target.value);
+                  })
+                }
+                className="flex-1 accent-[var(--accent-2)]"
+              />
+              <span className="font-mono-num text-sm font-bold text-[var(--accent-2)]">
+                {today.morningHappy}/10
+              </span>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                What is bothering you this morning?
+              </label>
+              <textarea
+                rows={2}
+                value={today.morningBother}
+                onChange={(e) =>
+                  onUpdateToday((d) => {
+                    d.morningBother = e.target.value;
+                  })
+                }
+                placeholder="Write it down..."
+                className="momentum-input"
+              />
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-[var(--muted)]">
+                3 things you are grateful for
+              </label>
+              {[0, 1, 2].map((idx) => (
+                <input
+                  key={idx}
+                  type="text"
+                  value={today.grats[idx] || ''}
+                  onChange={(e) =>
+                    onUpdateToday((d) => {
+                      const next = [...(d.grats || ['', '', ''])];
+                      next[idx] = e.target.value;
+                      d.grats = next;
+                    })
+                  }
+                  placeholder={`${idx + 1}. Grateful for...`}
+                  className="momentum-input"
+                />
+              ))}
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-[var(--muted)]">
+                Up to 5 priorities for today
+              </label>
+              {[0, 1, 2, 3, 4].map((idx) => (
+                <input
+                  key={idx}
+                  type="text"
+                  value={planDrafts[idx] || ''}
+                  onChange={(e) => {
+                    const next = [...planDrafts];
+                    next[idx] = e.target.value;
+                    setPlanDrafts(next);
+                  }}
+                  placeholder={`${idx + 1}. ${idx < 3 ? 'Focus item' : 'Optional'}`}
+                  className="momentum-input"
+                />
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={handleSaveMorning}
+              className="min-h-[48px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f] transition-transform active:scale-[0.98]"
+            >
+              Save Morning (+15 XP)
+            </button>
+
+            {morningQuote && (
+              <div className="rounded-xl bg-[var(--purple)]/15 border border-[var(--purple)]/25 px-4 py-3 text-xs text-[var(--text)]">
+                {morningQuote}
+              </div>
+            )}
+          </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'noon' && (
+          <motion.div
+            key="tab-noon"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+            className="overflow-hidden"
+          >
+          <div className="momentum-surface space-y-3 rounded-2xl p-4">
+            <label className="block text-xs font-semibold text-[var(--muted)]">
+              Midday Appreciation
+            </label>
+            <textarea
+              rows={3}
+              value={today.noonNote}
+              onChange={(e) =>
+                onUpdateToday((d) => {
+                  d.noonNote = e.target.value;
+                })
+              }
+              placeholder="One thing you appreciate right now..."
+              className="momentum-input"
+            />
+            <button
+              type="button"
+              onClick={(e) => {
+                const first = !today.noonDone;
+                onUpdateToday(
+                  (d) => {
+                    d.noonDone = true;
+                  },
+                  first ? 'Noon pause logged · +10 XP' : 'Noon note saved',
+                  e
+                );
+              }}
+              className="min-h-[48px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f] transition-transform active:scale-[0.98]"
+            >
+              Save Noon Pause (+10 XP)
+            </button>
+          </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'night' && (
+          <motion.div
+            key="tab-night"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+            className="overflow-hidden"
+          >
+          <div className="momentum-surface space-y-3.5 rounded-2xl p-4">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                Evening Mood
+              </label>
+              <div className="grid grid-cols-5 gap-1.5">
+                {MOODS.map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onUpdateToday((d) => { d.nightMood = m.id; })}
+                    className={`flex min-h-[52px] flex-col items-center justify-center rounded-xl border text-[11px] transition-all ${
+                      today.nightMood === m.id
+                        ? 'border-transparent bg-[var(--accent-2)] font-bold text-[#05111f]'
+                        : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--text)]'
+                    }`}
+                  >
+                    <span className="text-base">{m.emoji}</span>
+                    <span>{m.label}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3 rounded-xl bg-[var(--surface)] px-3.5 py-2.5 border border-[var(--border-soft)]">
+              <span className="text-xs font-medium text-[var(--muted)]">Happiness</span>
+              <input
+                type="range"
+                min={1}
+                max={10}
+                value={today.nightHappy}
+                onChange={(e) =>
+                  onUpdateToday((d) => {
+                    d.nightHappy = Number(e.target.value);
+                  })
+                }
+                className="flex-1 accent-[var(--accent-2)]"
+              />
+              <span className="font-mono-num text-sm font-bold text-[var(--accent-2)]">
+                {today.nightHappy}/10
+              </span>
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                What bothered you today?
+              </label>
+              <textarea
+                rows={2}
+                value={today.nightBother}
+                onChange={(e) =>
+                  onUpdateToday((d) => {
+                    d.nightBother = e.target.value;
+                  })
+                }
+                placeholder="Let it out..."
+                className="momentum-input"
+              />
+            </div>
+
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                What was good today?
+              </label>
+              <textarea
+                rows={2}
+                value={today.nightGood}
+                onChange={(e) =>
+                  onUpdateToday((d) => {
+                    d.nightGood = e.target.value;
+                  })
+                }
+                placeholder="Good moments today..."
+                className="momentum-input"
+              />
+            </div>
+
+            {today.plans.length > 0 && (
+              <div className="space-y-2">
+                <label className="block text-xs font-semibold text-[var(--muted)]">
+                  Today's Priorities
+                </label>
+                {today.plans.map((p, idx) => (
+                  <div
+                    key={idx}
+                    className="flex items-center justify-between gap-2 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 py-2.5"
+                  >
+                    <span
+                      className={`text-sm ${
+                        p.done ? 'text-[var(--muted)] line-through' : 'text-[var(--text)]'
+                      }`}
+                    >
+                      {p.text}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onUpdateToday((d) => {
+                          if (d.plans[idx]) d.plans[idx].done = !d.plans[idx].done;
+                        })
+                      }
+                      className={`min-h-[36px] shrink-0 rounded-lg px-3 text-xs font-bold ${
+                        p.done
+                          ? 'bg-[var(--accent-2)] text-[#05111f]'
+                          : 'bg-[var(--surface-strong)] text-[var(--text)]'
+                      }`}
+                    >
+                      {p.done ? 'Done ✓' : 'Mark done'}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {today.plans.some((p) => !p.done) && (
+              <div>
+                <label className="mb-1.5 block text-xs font-semibold text-[var(--muted)]">
+                  Why didn't some happen? (No judgment)
+                </label>
+                <textarea
+                  rows={2}
+                  value={today.whyNot}
+                  onChange={(e) =>
+                    onUpdateToday((d) => {
+                      d.whyNot = e.target.value;
+                    })
+                  }
+                  placeholder="Optional reflection..."
+                  className="momentum-input"
+                />
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={(e) => {
+                const first = !today.nightDone;
+                onUpdateToday(
+                  (d) => {
+                    d.nightDone = true;
+                  },
+                  first ? 'Night check-in saved · +15 XP' : 'Night summary updated',
+                  e
+                );
+              }}
+              className="min-h-[48px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f] transition-transform active:scale-[0.98]"
+            >
+              Finish Day & Save Summary (+15 XP)
+            </button>
+          </div>
+          </motion.div>
+        )}
+
+        {activeTab === 'journal' && (
+          <motion.div
+            key="tab-journal"
+            initial={{ opacity: 0, height: 0, y: -8 }}
+            animate={{ opacity: 1, height: 'auto', y: 0 }}
+            exit={{ opacity: 0, height: 0, y: -8 }}
+            transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+            className="overflow-hidden"
+          >
+          <div className="momentum-surface space-y-3 rounded-2xl p-4">
+            <label className="block text-xs font-semibold text-[var(--muted)]">
+              Extra Journal
+            </label>
+            <textarea
+              rows={5}
+              value={today.freeJournal}
+              onChange={(e) =>
+                onUpdateToday((d) => {
+                  d.freeJournal = e.target.value;
+                })
+              }
+              placeholder="Anything else you want to write today..."
+              className="momentum-input"
+            />
+            <button
+              type="button"
+              onClick={(e) => {
+                const trimmed = today.freeJournal.trim();
+                const first = !today.journalDone && trimmed.length > 0;
+                onUpdateToday(
+                  (d) => {
+                    d.freeJournal = trimmed;
+                    d.journalDone = trimmed.length > 0;
+                  },
+                  first
+                    ? 'Journal saved · +10 XP'
+                    : trimmed
+                    ? 'Journal updated'
+                    : 'Write at least one line to earn Journal XP',
+                  e
+                );
+              }}
+              className="min-h-[48px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f] transition-transform active:scale-[0.98]"
+            >
+              Save Journal (+10 XP)
+            </button>
+          </div>
+          </motion.div>
+        )}
+        </AnimatePresence>
+      </section>
+
+      {/* 6. LEVEL 33 GRATITUDE LOOT DROP */}
+      {activeLevel >= 33 ? (
+        <section className="space-y-3 border-b border-[var(--border)] pb-6">
+          <div className="flex items-center justify-between">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-[var(--text)]">
+                <Gift className="h-4 w-4 text-[var(--accent)]" />
+                Gratitude Loot Drop
+              </h2>
+              <div className="text-xs text-[var(--muted)]">
+                Lvl 33 · {lootPrompt.rarity} · +25 XP/day
+              </div>
+            </div>
+            <span className="font-mono-num text-xs font-bold text-[var(--accent-2)]">
+              {today.gratitudeLootDone ? 'Opened (+25 XP)' : '0/1 today'}
+            </span>
+          </div>
+          <div className="momentum-surface space-y-3 rounded-2xl p-4">
+            <p className="text-sm font-medium text-[var(--text)]">{lootPrompt.prompt}</p>
+            <textarea
+              rows={2}
+              value={lootDraft}
+              onChange={(e) => setLootDraft(e.target.value)}
+              placeholder="Write a quick reflection to unlock today's loot chest..."
+              className="momentum-input"
+            />
+            <button
+              type="button"
+              onClick={() => onClaimGratitudeLoot(lootDraft)}
+              disabled={today.gratitudeLootDone}
+              className="min-h-[44px] w-full rounded-xl bg-[var(--accent)]/20 text-xs font-bold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30 disabled:opacity-50"
+            >
+              {today.gratitudeLootDone ? 'Loot Chest Claimed (+25 XP)' : 'Open Gratitude Chest (+25 XP)'}
+            </button>
+          </div>
+        </section>
+      ) : null}
+
+      {/* 7. UNLOCKED DAILY WIDGETS: LVL 5 HEATMAP, LVL 8 SIDE-QUEST, LVL 28 CHAIN */}
+      {(activeLevel >= 5 || activeLevel >= 8 || activeLevel >= 28) && (
+        <section className="space-y-4">
+          {/* Level 5: Weekly Habit Heatmap */}
+          {activeLevel >= 5 && (
+            <div className="momentum-surface rounded-2xl p-4">
+              <div className="mb-3 flex items-baseline justify-between">
+                <h3 className="text-sm font-bold text-[var(--text)]">Weekly Habit Heatmap</h3>
+                <span className="text-xs text-[var(--muted)]">Lvl 5 · 7-day pillars</span>
+              </div>
+              <div className="grid grid-cols-8 items-center gap-1.5 text-center text-[11px]">
+                <div />
+                {heatmapDays.map((hd) => (
+                  <div key={hd.date} className="font-mono-num font-semibold text-[var(--muted)]">
+                    {hd.label}
+                  </div>
+                ))}
+                {(['finance', 'fitness', 'mindfulness', 'focus'] as Pillar[]).map((p) => (
+                  <React.Fragment key={p}>
+                    <div className="truncate text-left text-[11px] font-medium text-[var(--muted)]">
+                      {PILLAR_META[p].label.slice(0, 4)}
+                    </div>
+                    {heatmapDays.map((hd) => (
+                      <div
+                        key={`${p}-${hd.date}`}
+                        title={`${hd.date} · ${PILLAR_META[p].label}`}
+                        className="mx-auto h-6 w-6 rounded-md transition-colors"
+                        style={{
+                          backgroundColor: hd.pillars[p]
+                            ? PILLAR_META[p].color
+                            : 'var(--track)',
+                          opacity: hd.pillars[p] ? 0.9 : 0.65,
+                        }}
+                      />
+                    ))}
+                  </React.Fragment>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Level 8: Mystery Daily Side-Quest */}
+          {activeLevel >= 8 && (
+            <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl p-4">
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-[var(--muted)]">
+                  Lvl 8 · Mystery Daily Side-Quest
+                </div>
+                <div className="mt-0.5 text-sm font-bold text-[var(--text)]">
+                  {sideQuest.title}
+                </div>
+                <p className="mt-0.5 text-xs text-[var(--muted)]">{sideQuest.detail}</p>
+              </div>
+              <button
+                type="button"
+                onClick={onToggleSideQuest}
+                className={`min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition-transform active:scale-95 ${
+                  today.sideQuestDone
+                    ? 'bg-[var(--accent-2)] text-[#05111f]'
+                    : 'bg-[var(--surface-strong)] text-[var(--text)]'
+                }`}
+              >
+                {today.sideQuestDone ? 'Done ✓' : 'Complete'}
+              </button>
+            </div>
+          )}
+
+          {/* Level 28: Discipline Chain Routine */}
+          {activeLevel >= 28 && (
+            <div className="momentum-surface rounded-2xl p-4">
+              <div className="mb-2.5 flex items-center justify-between">
+                <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--text)]">
+                  <Link2 className="h-4 w-4 text-[var(--accent-2)]" />
+                  Discipline Chain Routine
+                </div>
+                <span className="font-mono-num text-xs font-semibold text-[var(--accent-2)]">
+                  {chainCompleteCount}/3 chained
+                </span>
+              </div>
+              <div className="grid grid-cols-3 gap-2">
+                {chainSteps.map((st, idx) => (
+                  <div
+                    key={st.label}
+                    className={`rounded-xl border px-2.5 py-2.5 text-center text-xs font-semibold ${
+                      st.done
+                        ? 'border-emerald-400/35 bg-emerald-500/15 text-[var(--accent-2)]'
+                        : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--muted)]'
+                    }`}
+                  >
+                    <div className="font-mono-num text-[10px] opacity-75">Step {idx + 1}</div>
+                    <div className="mt-0.5 truncate">{st.label}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+    </div>
+  );
+};

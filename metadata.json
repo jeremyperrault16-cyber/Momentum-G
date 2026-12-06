@@ -1,0 +1,6 @@
+{
+  "name": "Momentum",
+  "description": "Daily discipline and habit tracker with a progressive 15,000 XP leveling curve, capped four-pillar actions, and a 32-level unlock roadmap.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

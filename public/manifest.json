@@ -1,0 +1,26 @@
+{
+  "id": "/",
+  "name": "Momentum",
+  "short_name": "Momentum",
+  "description": "Daily discipline and habit tracker with a progressive 15,000 XP leveling curve and 32-level unlock roadmap.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#080c15",
+  "theme_color": "#080c15",
+  "icons": [
+    {
+      "src": "/assets/aistudio/icon-192_e7d2d894.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/aistudio/icon-512_3fcf7543.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}
