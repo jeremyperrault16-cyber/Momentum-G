@@ -1,5 +1,5 @@
-// Netlify Function: netlify/functions/garmin.mjs
-// Uses official Garmin Connect Personal API endpoints (personal.connectapi.garmin.com)
+// Netlify Edge Function: netlify/edge-functions/garmin.js
+// Runs on Netlify Edge (Deno) at /api/garmin to avoid AWS Lambda IP 500s from Garmin Personal API
 
 let cachedToken = "";
 let cachedTokenExp = 0;
@@ -13,6 +13,24 @@ function sanitizeGarminKey(raw) {
   k = k.replace(/^["'`]+|["'`]+$/g, "").trim();
   k = k.replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
   return k;
+}
+
+function getEnvGarminKey() {
+  try {
+    if (typeof globalThis.Netlify?.env?.get === "function") {
+      return globalThis.Netlify.env.get("GARMIN_PERSONAL_API_KEY") || "";
+    }
+  } catch {
+    // ignore
+  }
+  try {
+    if (typeof globalThis.Deno?.env?.get === "function") {
+      return globalThis.Deno.env.get("GARMIN_PERSONAL_API_KEY") || "";
+    }
+  } catch {
+    // ignore
+  }
+  return "";
 }
 
 async function getAccessToken(apiKey, forceRefresh = false) {
@@ -36,6 +54,8 @@ async function getAccessToken(apiKey, forceRefresh = false) {
       errorMsg = "Garmin rejected the key format (code 400). Paste only the raw Personal API Key string (not the key name, and no quotes or 'ApiKey' prefix).";
     } else if (tokRes.status === 401 || tokRes.status === 403) {
       errorMsg = `Garmin unauthorized (code ${tokRes.status}). Your Personal API Key may be expired, revoked, or incomplete — generate a new one in Garmin Connect Web > Account Settings.`;
+    } else if (tokRes.status >= 500) {
+      errorMsg = `Garmin Personal API returned server error (code ${tokRes.status}). Try again in a moment.`;
     }
     return { error: errorMsg, detail: txt.slice(0, 200), status: tokRes.status };
   }
@@ -122,8 +142,7 @@ export default async (req) => {
     const apiKey = sanitizeGarminKey(
       req.headers.get("x-garmin-key") ||
       body.apiKey ||
-      process.env.GARMIN_PERSONAL_API_KEY ||
-      ""
+      getEnvGarminKey()
     );
 
     if (!apiKey) {
@@ -138,7 +157,10 @@ export default async (req) => {
 
     let tok = await getAccessToken(apiKey, false);
     if (tok.error) {
-      return new Response(JSON.stringify({ ok: false, error: tok.error, detail: tok.detail }), { status: 502, headers });
+      return new Response(
+        JSON.stringify({ ok: false, error: tok.error, detail: tok.detail }),
+        { status: 502, headers }
+      );
     }
 
     // Daily Summary (v1 daily with calendarDate, fallback to v2 dailysummaries)
@@ -208,4 +230,8 @@ export default async (req) => {
       { status: 500, headers }
     );
   }
+};
+
+export const config = {
+  path: "/api/garmin"
 };

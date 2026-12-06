@@ -443,7 +443,7 @@ export default function App() {
     setGarminSyncing(true);
     setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
     try {
-      const res = await fetch('/.netlify/functions/garmin', {
+      const res = await fetch('/api/garmin', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -453,7 +453,7 @@ export default function App() {
       });
       if (res.status === 404) {
         setGarminStatus({
-          msg: 'Garmin sync function not found on this host — redeploy Netlify with netlify/functions/garmin.mjs.',
+          msg: 'Garmin edge function not found on this host — redeploy Netlify with netlify/edge-functions/garmin.js.',
           error: true,
         });
         showToast('Garmin sync function not live yet');
