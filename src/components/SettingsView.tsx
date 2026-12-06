@@ -3,6 +3,8 @@ import {
   Bell,
   Crown,
   Download,
+  Eye,
+  EyeOff,
   Lock,
   Moon,
   RefreshCw,
@@ -78,6 +80,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
   const [timesDraft, setTimesDraft] = useState<ReminderTimes>(store.times);
   const [garminKeyDraft, setGarminKeyDraft] = useState(store.garminKey);
+  const [showGarminKey, setShowGarminKey] = useState(false);
   const [notifStatus, setNotifStatus] = useState(
     'Alerts run while installed as a PWA on mobile or desktop.'
   );
@@ -483,17 +486,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           Paste your Garmin Personal API Key below (or configure{' '}
           <code className="font-mono-num">GARMIN_PERSONAL_API_KEY</code> in Netlify).
         </p>
-        <input
-          type="text"
-          value={garminKeyDraft}
-          onChange={(e) => setGarminKeyDraft(e.target.value)}
-          placeholder="Paste raw Garmin Personal API Key"
-          autoComplete="off"
-          autoCorrect="off"
-          autoCapitalize="off"
-          spellCheck={false}
-          className="momentum-input font-mono-num"
-        />
+        <div className="relative">
+          <input
+            type={showGarminKey ? 'text' : 'password'}
+            value={garminKeyDraft}
+            onChange={(e) => setGarminKeyDraft(e.target.value)}
+            placeholder="Paste raw Garmin Personal API Key"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="momentum-input font-mono-num !pr-11"
+          />
+          <button
+            type="button"
+            aria-label={showGarminKey ? 'Hide Garmin key' : 'Show Garmin key'}
+            onClick={() => setShowGarminKey((s) => !s)}
+            className="absolute top-1/2 right-2 grid h-8 w-8 -translate-y-1/2 place-items-center rounded-lg text-[var(--muted)] hover:text-[var(--text)]"
+          >
+            {showGarminKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+          </button>
+        </div>
         <div className="flex gap-2">
           <button
             type="button"

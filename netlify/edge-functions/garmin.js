@@ -1,5 +1,5 @@
 // Netlify Edge Function: netlify/edge-functions/garmin.js
-// Runs on Netlify Edge (Deno) at /api/garmin to avoid AWS Lambda IP 500s from Garmin Personal API
+// Matches official Garmin Connect Personal API spec (garmin/connect-personal-api-python)
 
 let cachedToken = "";
 let cachedTokenExp = 0;
@@ -33,6 +33,23 @@ function getEnvGarminKey() {
   return "";
 }
 
+function getJwtExpiryMs(jwt) {
+  try {
+    const parts = jwt.split(".");
+    if (parts.length < 2) return Date.now() + 23 * 60 * 60 * 1000;
+    const b64 = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+    const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+    const payload = JSON.parse(atob(padded));
+    if (typeof payload.exp === "number" && payload.exp > 0) {
+      // Refresh 5 minutes before actual expiry
+      return payload.exp * 1000 - 5 * 60 * 1000;
+    }
+  } catch {
+    // ignore
+  }
+  return Date.now() + 23 * 60 * 60 * 1000;
+}
+
 async function getAccessToken(apiKey, forceRefresh = false) {
   if (!forceRefresh && cachedToken && cachedKeyHash === apiKey && Date.now() < cachedTokenExp) {
     return { token: cachedToken };
@@ -43,12 +60,12 @@ async function getAccessToken(apiKey, forceRefresh = false) {
       method: "POST",
       headers: {
         Authorization: `ApiKey ${apiKey}`,
-        Accept: "application/json"
+        Accept: "*/*"
       }
     }
   );
+  const rawText = (await tokRes.text().catch(() => "")).trim();
   if (!tokRes.ok) {
-    const txt = await tokRes.text().catch(() => "");
     let errorMsg = `Garmin rejected your key (code ${tokRes.status}). Make sure you pasted your Personal API Key.`;
     if (tokRes.status === 400) {
       errorMsg = "Garmin rejected the key format (code 400). Paste only the raw Personal API Key string (not the key name, and no quotes or 'ApiKey' prefix).";
@@ -57,16 +74,27 @@ async function getAccessToken(apiKey, forceRefresh = false) {
     } else if (tokRes.status >= 500) {
       errorMsg = `Garmin Personal API returned server error (code ${tokRes.status}). Try again in a moment.`;
     }
-    return { error: errorMsg, detail: txt.slice(0, 200), status: tokRes.status };
+    return { error: errorMsg, detail: rawText.slice(0, 200), status: tokRes.status };
   }
-  const tokJson = await tokRes.json().catch(() => ({}));
-  const token = tokJson.access_token || tokJson.token || "";
+
+  let token = "";
+  if (rawText.startsWith("{")) {
+    try {
+      const tokJson = JSON.parse(rawText);
+      token = String(tokJson.access_token || tokJson.token || "").trim();
+    } catch {
+      token = "";
+    }
+  } else {
+    token = rawText.replace(/^["']|["']$/g, "").trim();
+  }
+
   if (!token) {
     return { error: "Garmin did not return an access token.", status: 502 };
   }
   cachedToken = token;
   cachedKeyHash = apiKey;
-  cachedTokenExp = Date.now() + 23 * 60 * 60 * 1000;
+  cachedTokenExp = getJwtExpiryMs(token);
   return { token };
 }
 
@@ -89,13 +117,21 @@ async function garminGet(path, token) {
   return { ok: true, status: res.status, data };
 }
 
+function extractSummaryItem(raw) {
+  if (!raw) return null;
+  if (Array.isArray(raw)) return raw[0] || null;
+  if (Array.isArray(raw.data)) return raw.data[0] || null;
+  if (Array.isArray(raw.dailySummaries)) return raw.dailySummaries[0] || null;
+  return raw;
+}
+
 function extractCaloriesIn(foodData) {
   if (!foodData) return null;
   if (typeof foodData.totalCalories === "number" && foodData.totalCalories > 0) return Math.round(foodData.totalCalories);
   if (typeof foodData.caloriesConsumed === "number" && foodData.caloriesConsumed > 0) return Math.round(foodData.caloriesConsumed);
   const items = Array.isArray(foodData)
     ? foodData
-    : (foodData.foodLogs || foodData.entries || foodData.meals || foodData.items || []);
+    : (foodData.foodLogs || foodData.entries || foodData.meals || foodData.items || foodData.data || []);
   if (!Array.isArray(items) || !items.length) return null;
   let total = 0;
   for (const item of items) {
@@ -109,7 +145,7 @@ function extractWeightKg(weightData) {
   if (!weightData) return null;
   const list = Array.isArray(weightData)
     ? weightData
-    : (weightData.dailyWeightSummaries || weightData.dateWeightList || weightData.weightSummaries || []);
+    : (weightData.dailyWeightSummaries || weightData.dateWeightList || weightData.weightSummaries || weightData.data || []);
   let grams = 0;
   if (Array.isArray(list) && list.length) {
     for (let i = list.length - 1; i >= 0; i--) {
@@ -163,20 +199,21 @@ export default async (req) => {
       );
     }
 
-    // Daily Summary (v1 daily with calendarDate, fallback to v2 dailysummaries)
-    let sumRes = await garminGet(`/usersummary-service/usersummary/daily?calendarDate=${date}`, tok.token);
+    // Official v2 Daily Summaries first, fallback to legacy daily summary
+    let sumRes = await garminGet(`/usersummary-service/v2/dailysummaries?startDate=${date}&endDate=${date}`, tok.token);
     if (sumRes.status === 401) {
       tok = await getAccessToken(apiKey, true);
       if (tok.error) return new Response(JSON.stringify({ ok: false, error: tok.error }), { status: 502, headers });
-      sumRes = await garminGet(`/usersummary-service/usersummary/daily?calendarDate=${date}`, tok.token);
-    }
-    if (!sumRes.ok || !sumRes.data) {
       sumRes = await garminGet(`/usersummary-service/v2/dailysummaries?startDate=${date}&endDate=${date}`, tok.token);
     }
+    if (!sumRes.ok || !extractSummaryItem(sumRes.data)) {
+      const legacySum = await garminGet(`/usersummary-service/usersummary/daily?calendarDate=${date}`, tok.token);
+      if (legacySum.ok && legacySum.data) sumRes = legacySum;
+    }
 
-    // Weight (last 30 days so latest weigh-in is always found) & Nutrition food logs
+    // Weight (last 30 days with includeAll=true) & Nutrition food logs
     const [weightRangeRes, foodRes] = await Promise.all([
-      garminGet(`/weight-service/weight/range/${from30}/${date}`, tok.token),
+      garminGet(`/weight-service/weight/range/${from30}/${date}?includeAll=true`, tok.token),
       garminGet(`/nutrition-service/food/logs/${date}`, tok.token)
     ]);
 
@@ -190,8 +227,8 @@ export default async (req) => {
     let calIn = null;
     let km = null;
 
-    if (sumRes.ok && sumRes.data) {
-      const item = Array.isArray(sumRes.data) ? (sumRes.data[0] || {}) : sumRes.data;
+    const item = sumRes.ok ? extractSummaryItem(sumRes.data) : null;
+    if (item) {
       const activeCal = Number(item.activeKilocalories ?? item.activeCalories ?? 0);
       const totalCal = Number(item.totalKilocalories ?? item.totalCalories ?? 0);
       const burned = activeCal > 0 ? activeCal : totalCal;
