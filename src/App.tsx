@@ -118,6 +118,8 @@ export default function App() {
   const isOnline = useOnlineStatus();
   const toastTimer = useRef<number | null>(null);
   const fxCounter = useRef(0);
+  const lastGarminAutoSyncRef = useRef<number>(0);
+  const garminSyncingRef = useRef<boolean>(false);
 
   const navigateTo = useCallback(
     (next: AppView) => {
@@ -434,77 +436,189 @@ export default function App() {
       .replace(/^["'`]+|["'`]+$/g, '')
       .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
 
-  const handleSyncGarmin = async (overrideKey?: string) => {
-    const hasOverride = typeof overrideKey === 'string';
-    const key = cleanGarminKey(hasOverride ? overrideKey : store.garminKey || '');
-    if (hasOverride && key && key !== store.garminKey) {
-      setStore((p) => ({ ...p, garminKey: key }));
-    }
-    setGarminSyncing(true);
-    setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
-    try {
-      const res = await fetch('/api/garmin', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          ...(key ? { 'x-garmin-key': key } : {}),
-        },
-        body: JSON.stringify({ date: todayKey(), apiKey: key }),
-      });
-      if (res.status === 404) {
-        setGarminStatus({
-          msg: 'Garmin edge function not found on this host — redeploy Netlify with netlify/edge-functions/garmin.js.',
-          error: true,
-        });
-        showToast('Garmin sync function not live yet');
-        return;
+  const handleSyncGarmin = useCallback(
+    async (overrideKey?: string, options?: { silent?: boolean }) => {
+      if (garminSyncingRef.current) return;
+      const silent = Boolean(options?.silent);
+      const hasOverride = typeof overrideKey === 'string';
+      const key = cleanGarminKey(hasOverride ? overrideKey : store.garminKey || '');
+      if (silent && !key) return;
+      if (hasOverride && key && key !== store.garminKey) {
+        setStore((p) => ({ ...p, garminKey: key }));
       }
-      const data = await res.json().catch(() => null);
-      if (res.ok && data && data.ok) {
-        const got: string[] = [];
-        updateToday((d) => {
-          if (data.calBurn != null) {
-            d.calBurn = Number(data.calBurn);
-            got.push(`${d.calBurn} kcal out`);
-          }
-          if (data.calIn != null) {
-            d.calIn = Number(data.calIn);
-            got.push(`${d.calIn} kcal in`);
-          }
-          if (data.km != null && data.km > 0) {
-            d.km = Number(data.km);
-            got.push(`${d.km} km`);
-          }
+      garminSyncingRef.current = true;
+      setGarminSyncing(true);
+      if (!silent) {
+        setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
+      }
+      try {
+        const res = await fetch('/api/garmin', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(key ? { 'x-garmin-key': key } : {}),
+          },
+          body: JSON.stringify({ date: todayKey(), apiKey: key }),
         });
-        if (data.kg != null && data.kg > 0) {
-          setStore((p) => ({
-            ...p,
-            goals: { ...p.goals, kg: Number(data.kg) },
-          }));
-          got.push(`${data.kg} kg`);
+        if (res.status === 404) {
+          if (!silent) {
+            setGarminStatus({
+              msg: 'Garmin edge function not found on this host — redeploy Netlify with netlify/edge-functions/garmin.js.',
+              error: true,
+            });
+            showToast('Garmin sync function not live yet');
+          }
+          return;
         }
-        const summary = got.length
-          ? `Garmin synced: ${got.join(' · ')}`
-          : 'Connected to Garmin, no metrics logged for today yet.';
-        setGarminStatus({ msg: summary, error: false });
-        showToast(summary);
-      } else {
-        const baseErr =
-          data?.error || 'Garmin sync failed. Check your Personal API Key in Setup.';
-        const errMsg = data?.detail ? `${baseErr} (${data.detail})` : baseErr;
-        setGarminStatus({ msg: errMsg, error: true });
-        showToast('Garmin sync failed');
+        const data = await res.json().catch(() => null);
+        if (res.ok && data && data.ok) {
+          lastGarminAutoSyncRef.current = Date.now();
+          const keyToday = todayKey();
+          const prevCalBurn = Number(today.calBurn || 0);
+          const nextCalBurn =
+            data.calBurn != null && Number(data.calBurn) > 0 ? Number(data.calBurn) : null;
+          const nextCalIn =
+            data.calIn != null && Number(data.calIn) > 0 ? Number(data.calIn) : null;
+          const nextKm = data.km != null && Number(data.km) > 0 ? Number(data.km) : null;
+          const nextKg = data.kg != null && Number(data.kg) > 0 ? Number(data.kg) : null;
+          const recentRunKm: Record<string, number> =
+            data.recentRunKm && typeof data.recentRunKm === 'object' ? data.recentRunKm : {};
+          const recentCalBurn: Record<string, number> =
+            data.recentCalBurn && typeof data.recentCalBurn === 'object' ? data.recentCalBurn : {};
+
+          const prevCalXp =
+            effectiveLevel >= 15
+              ? Math.min(
+                  ACTION_CAPS.CALORIE_MAX_XP,
+                  Math.round(
+                    Math.min(ACTION_CAPS.CALORIE_CAP_KCAL, prevCalBurn) *
+                      ACTION_CAPS.CALORIE_RATE
+                  )
+                )
+              : 0;
+          const nextCalXp =
+            effectiveLevel >= 15 && nextCalBurn !== null
+              ? Math.min(
+                  ACTION_CAPS.CALORIE_MAX_XP,
+                  Math.round(
+                    Math.min(ACTION_CAPS.CALORIE_CAP_KCAL, nextCalBurn) *
+                      ACTION_CAPS.CALORIE_RATE
+                  )
+                )
+              : prevCalXp;
+          const gainedPassiveXp = Math.max(0, nextCalXp - prevCalXp);
+
+          const got: string[] = [];
+          if (nextCalBurn !== null) got.push(`${nextCalBurn.toLocaleString()} kcal out`);
+          if (nextCalIn !== null) got.push(`${nextCalIn.toLocaleString()} kcal in`);
+          if (nextKm !== null) got.push(`${nextKm.toFixed(1)} km run`);
+          if (nextKg !== null) got.push(`${nextKg.toFixed(1)} kg`);
+
+          setStore((prev) => {
+            const nextDays: Record<string, DayRecord> = { ...prev.days };
+            const curToday: DayRecord = {
+              ...(nextDays[keyToday] || createEmptyDay()),
+            };
+            if (nextCalBurn !== null) curToday.calBurn = nextCalBurn;
+            if (nextCalIn !== null) curToday.calIn = nextCalIn;
+            if (nextKm !== null) curToday.km = nextKm;
+            curToday.summary = buildDaySummary(curToday);
+            nextDays[keyToday] = curToday;
+
+            // Backfill recent 7d running km & burn for past days that were still empty
+            for (const [dKey, runVal] of Object.entries(recentRunKm)) {
+              if (dKey === keyToday || typeof runVal !== 'number' || runVal <= 0) continue;
+              const existing = nextDays[dKey] ? { ...nextDays[dKey] } : createEmptyDay();
+              if (runVal > Number(existing.km || 0)) {
+                existing.km = runVal;
+                existing.summary = buildDaySummary(existing);
+                nextDays[dKey] = existing;
+              }
+            }
+            for (const [dKey, burnVal] of Object.entries(recentCalBurn)) {
+              if (dKey === keyToday || typeof burnVal !== 'number' || burnVal <= 0) continue;
+              const existing = nextDays[dKey];
+              if (existing && Number(existing.calBurn || 0) === 0) {
+                const updated = { ...existing, calBurn: burnVal };
+                updated.summary = buildDaySummary(updated);
+                nextDays[dKey] = updated;
+              }
+            }
+
+            return {
+              ...prev,
+              days: nextDays,
+              goals: nextKg !== null ? { ...prev.goals, kg: nextKg } : prev.goals,
+            };
+          });
+
+          const syncedTime = new Date().toLocaleTimeString([], {
+            hour: 'numeric',
+            minute: '2-digit',
+          });
+          const xpNote = gainedPassiveXp > 0 ? ` · +${gainedPassiveXp} XP` : '';
+          const summary = got.length
+            ? `Garmin synced (${syncedTime}): ${got.join(' · ')}${xpNote}`
+            : `Connected to Garmin (${syncedTime}), no metrics logged for today yet.`;
+
+          setGarminStatus({ msg: summary, error: false });
+
+          if (gainedPassiveXp > 0) {
+            triggerHaptic(12);
+            setPulseTick((t) => t + 1);
+            spawnPop(`+${gainedPassiveXp} XP Garmin`, 'warm');
+            showToast(`Garmin passive sync · +${gainedPassiveXp} XP`);
+          } else if (!silent) {
+            showToast(got.length ? `Garmin synced: ${got.join(' · ')}` : summary);
+          }
+        } else if (!silent) {
+          const baseErr =
+            data?.error || 'Garmin sync failed. Check your Personal API Key in Setup.';
+          const errMsg = data?.detail ? `${baseErr} (${data.detail})` : baseErr;
+          setGarminStatus({ msg: errMsg, error: true });
+          showToast('Garmin sync failed');
+        }
+      } catch {
+        if (!silent) {
+          setGarminStatus({
+            msg: 'Could not reach Garmin sync endpoint. Use Edit All for manual logging.',
+            error: true,
+          });
+          showToast('Garmin connection failed');
+        }
+      } finally {
+        garminSyncingRef.current = false;
+        setGarminSyncing(false);
       }
-    } catch {
-      setGarminStatus({
-        msg: 'Could not reach Garmin sync endpoint. Use Edit All for manual logging.',
-        error: true,
-      });
-      showToast('Garmin connection failed');
-    } finally {
-      setGarminSyncing(false);
-    }
-  };
+    },
+    [effectiveLevel, showToast, spawnPop, store.garminKey, today.calBurn]
+  );
+
+  // Passive Garmin auto-sync: on open, when returning to the app (>5m), and every 10m while active
+  useEffect(() => {
+    if (!isOnline || !store.garminKey) return;
+
+    const maybeAutoSync = (minGapMs: number) => {
+      if (document.visibilityState === 'hidden') return;
+      if (Date.now() - lastGarminAutoSyncRef.current < minGapMs) return;
+      void handleSyncGarmin(undefined, { silent: true });
+    };
+
+    const initialTimer = window.setTimeout(() => maybeAutoSync(60_000), 1200);
+    const intervalId = window.setInterval(() => maybeAutoSync(10 * 60_000), 10 * 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        maybeAutoSync(5 * 60_000);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisible);
+
+    return () => {
+      window.clearTimeout(initialTimer);
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [isOnline, store.garminKey, handleSyncGarmin]);
 
   const todayFormatted = useMemo(
     () =>
@@ -575,7 +689,7 @@ export default function App() {
             >
               <span>Momentum</span>
               <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
-                1.1
+                1.2
               </span>
             </motion.button>
 

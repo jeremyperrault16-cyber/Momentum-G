@@ -1,4 +1,4 @@
-const CACHE_NAME = 'momentum-v20';
+const CACHE_NAME = 'momentum-v21';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

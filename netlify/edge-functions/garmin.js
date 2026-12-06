@@ -1,5 +1,6 @@
 // Netlify Edge Function: netlify/edge-functions/garmin.js
-// Matches official Garmin Connect Personal API spec (garmin/connect-personal-api-python)
+// Pulls total daily calorie burn, calorie intake, running km (7d), and latest body weight (kg)
+// from the official Garmin Connect Personal API (garmin/connect-personal-api-python).
 
 let cachedToken = "";
 let cachedTokenExp = 0;
@@ -41,7 +42,6 @@ function getJwtExpiryMs(jwt) {
     const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
     const payload = JSON.parse(atob(padded));
     if (typeof payload.exp === "number" && payload.exp > 0) {
-      // Refresh 5 minutes before actual expiry
       return payload.exp * 1000 - 5 * 60 * 1000;
     }
   } catch {
@@ -111,53 +111,232 @@ async function garminGet(path, token) {
       Accept: "application/json"
     }
   });
-  if (!res.ok) return { ok: false, status: res.status };
+  if (!res.ok) return { ok: false, status: res.status, data: null };
   if (res.status === 204) return { ok: true, status: 204, data: null };
   const data = await res.json().catch(() => null);
   return { ok: true, status: res.status, data };
 }
 
-function extractSummaryItem(raw) {
-  if (!raw) return null;
-  if (Array.isArray(raw)) return raw[0] || null;
-  if (Array.isArray(raw.data)) return raw.data[0] || null;
-  if (Array.isArray(raw.dailySummaries)) return raw.dailySummaries[0] || null;
-  return raw;
+function extractSummaryArray(raw) {
+  if (!raw) return [];
+  if (Array.isArray(raw)) return raw;
+  if (Array.isArray(raw.data)) return raw.data;
+  if (Array.isArray(raw.dailySummaries)) return raw.dailySummaries;
+  if (typeof raw === "object") return [raw];
+  return [];
+}
+
+function parseSummaryCalBurn(item) {
+  if (!item || typeof item !== "object") return null;
+  const src = item.summary && typeof item.summary === "object" ? item.summary : item;
+  const totalCal = Number(
+    src.totalKilocalories ??
+    src.totalCalories ??
+    src.total_kilocalories ??
+    src.wellnessKilocalories ??
+    0
+  );
+  const bmrCal = Number(src.bmrKilocalories ?? src.bmrCalories ?? src.bmr_kilocalories ?? 0);
+  const activeCal = Number(
+    src.activeKilocalories ??
+    src.activeCalories ??
+    src.active_kilocalories ??
+    src.wellnessActiveKilocalories ??
+    0
+  );
+  // Prefer total daily burn (BMR + active) to match the 4,000 kcal daily cap and Burn Goal
+  const combined = totalCal > 0 ? totalCal : (bmrCal + activeCal > 0 ? bmrCal + activeCal : activeCal);
+  return combined > 0 && Number.isFinite(combined) ? Math.round(combined) : null;
+}
+
+function parseSummaryCalIn(item) {
+  if (!item || typeof item !== "object") return null;
+  const src = item.summary && typeof item.summary === "object" ? item.summary : item;
+  const eaten = Number(
+    src.consumedKilocalories ??
+    src.caloriesConsumed ??
+    src.consumedCalories ??
+    src.foodCalories ??
+    src.consumed_kilocalories ??
+    0
+  );
+  return eaten > 0 && Number.isFinite(eaten) ? Math.round(eaten) : null;
 }
 
 function extractCaloriesIn(foodData) {
   if (!foodData) return null;
-  if (typeof foodData.totalCalories === "number" && foodData.totalCalories > 0) return Math.round(foodData.totalCalories);
-  if (typeof foodData.caloriesConsumed === "number" && foodData.caloriesConsumed > 0) return Math.round(foodData.caloriesConsumed);
-  const items = Array.isArray(foodData)
+
+  const directCandidates = [
+    foodData.totalCalories,
+    foodData.caloriesConsumed,
+    foodData.consumedCalories,
+    foodData.calories,
+    foodData.summary?.calories,
+    foodData.summary?.totalCalories,
+    foodData.totalNutrition?.calories,
+    foodData.nutritionSummary?.calories,
+    foodData.totals?.calories,
+    foodData.data?.summary?.calories,
+    foodData.data?.totalNutrition?.calories,
+    foodData.data?.totalCalories
+  ];
+  for (const val of directCandidates) {
+    const n = Number(val);
+    if (Number.isFinite(n) && n > 0) return Math.round(n);
+  }
+
+  const meals = Array.isArray(foodData)
     ? foodData
-    : (foodData.foodLogs || foodData.entries || foodData.meals || foodData.items || foodData.data || []);
-  if (!Array.isArray(items) || !items.length) return null;
+    : (
+        foodData.mealLogs ||
+        foodData.meals ||
+        foodData.foodLogs ||
+        foodData.loggedFoods ||
+        foodData.entries ||
+        foodData.items ||
+        foodData.data?.mealLogs ||
+        foodData.data?.meals ||
+        foodData.data?.foodLogs ||
+        (Array.isArray(foodData.data) ? foodData.data : [])
+      );
+
+  if (!Array.isArray(meals) || !meals.length) return null;
+
   let total = 0;
-  for (const item of items) {
-    const c = Number(item?.calories ?? item?.kilocalories ?? item?.kcal ?? item?.nutrition?.calories ?? 0);
-    if (!isNaN(c) && c > 0) total += c;
+  for (const entry of meals) {
+    if (!entry || typeof entry !== "object") continue;
+    const direct = Number(
+      entry.calories ??
+      entry.totalCalories ??
+      entry.kilocalories ??
+      entry.kcal ??
+      entry.nutrients?.calories ??
+      entry.nutrition?.calories ??
+      0
+    );
+    if (Number.isFinite(direct) && direct > 0) {
+      total += direct;
+      continue;
+    }
+    const subItems = entry.foodItems || entry.items || entry.foods || entry.entries || [];
+    if (Array.isArray(subItems)) {
+      for (const sub of subItems) {
+        const c = Number(
+          sub?.calories ??
+          sub?.kilocalories ??
+          sub?.kcal ??
+          sub?.nutrients?.calories ??
+          sub?.nutrition?.calories ??
+          0
+        );
+        if (Number.isFinite(c) && c > 0) total += c;
+      }
+    }
   }
   return total > 0 ? Math.round(total) : null;
+}
+
+function normalizeWeightToKg(rawVal, unitKey) {
+  const n = Number(rawVal || 0);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  if (typeof unitKey === "string" && unitKey.toLowerCase().includes("lb") && n < 1000) {
+    return Number((n * 0.45359237).toFixed(1));
+  }
+  // Garmin stores scale weight in grams (e.g. 78400 -> 78.4 kg)
+  return n > 500 ? Number((n / 1000).toFixed(1)) : Number(n.toFixed(1));
 }
 
 function extractWeightKg(weightData) {
   if (!weightData) return null;
   const list = Array.isArray(weightData)
     ? weightData
-    : (weightData.dailyWeightSummaries || weightData.dateWeightList || weightData.weightSummaries || weightData.data || []);
-  let grams = 0;
+    : (
+        weightData.dailyWeightSummaries ||
+        weightData.dateWeightList ||
+        weightData.weightSummaries ||
+        weightData.data ||
+        []
+      );
+
   if (Array.isArray(list) && list.length) {
     for (let i = list.length - 1; i >= 0; i--) {
-      const entry = list[i]?.latestWeight || list[i]?.allWeightMetrics?.[0] || list[i];
-      const w = Number(entry?.weight || entry?.weightInGrams || 0);
-      if (w > 0) { grams = w; break; }
+      const row = list[i];
+      if (!row || typeof row !== "object") continue;
+      const metrics = Array.isArray(row.allWeightMetrics) ? row.allWeightMetrics : [];
+      const latestMetric = metrics.length ? metrics[metrics.length - 1] : null;
+      const candidates = [
+        row.latestWeight,
+        latestMetric,
+        metrics[0],
+        row
+      ];
+      for (const c of candidates) {
+        if (!c || typeof c !== "object") continue;
+        const kg = normalizeWeightToKg(
+          c.weight ?? c.weightInGrams ?? c.maxWeight ?? c.minWeight,
+          c.unitKey
+        );
+        if (kg !== null) return kg;
+      }
     }
-  } else {
-    grams = Number(weightData?.latestWeight?.weight || weightData?.weight || 0);
   }
-  if (grams <= 0) return null;
-  return grams > 500 ? Number((grams / 1000).toFixed(1)) : Number(grams.toFixed(1));
+
+  const fallbacks = [
+    [weightData.latestWeight?.weight, weightData.latestWeight?.unitKey],
+    [weightData.previousDateWeight?.weight, weightData.previousDateWeight?.unitKey],
+    [weightData.totalAverage?.weight, weightData.totalAverage?.unitKey],
+    [weightData.weight, weightData.unitKey]
+  ];
+  for (const [val, unit] of fallbacks) {
+    const kg = normalizeWeightToKg(val, unit);
+    if (kg !== null) return kg;
+  }
+  return null;
+}
+
+function extractRunningKmByDate(activitiesRaw) {
+  const list = Array.isArray(activitiesRaw)
+    ? activitiesRaw
+    : (activitiesRaw?.activities || activitiesRaw?.activityList || activitiesRaw?.data || []);
+  const byDate = {};
+  if (!Array.isArray(list)) return byDate;
+
+  for (const act of list) {
+    if (!act || typeof act !== "object") continue;
+    const typeKey = String(
+      act.activityType?.typeKey ??
+      act.activityTypeDTO?.typeKey ??
+      act.activityType ??
+      act.sportType ??
+      ""
+    ).toLowerCase();
+    const isRun =
+      typeKey.includes("run") ||
+      typeKey.includes("jog") ||
+      typeKey.includes("treadmill") ||
+      typeKey.includes("trail") ||
+      typeKey.includes("track");
+    if (!isRun) continue;
+
+    const meters = Number(act.distance ?? act.distanceInMeters ?? act.totalDistance ?? 0);
+    if (!Number.isFinite(meters) || meters <= 0) continue;
+
+    const dateStr = String(
+      act.startTimeLocal ??
+      act.beginTimestampLocal ??
+      act.startTimeGMT ??
+      act.calendarDate ??
+      ""
+    ).slice(0, 10);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) continue;
+
+    byDate[dateStr] = Number(((byDate[dateStr] || 0) + meters / 1000).toFixed(2));
+  }
+
+  for (const k of Object.keys(byDate)) {
+    byDate[k] = Number(byDate[k].toFixed(1));
+  }
+  return byDate;
 }
 
 export default async (req) => {
@@ -189,7 +368,8 @@ export default async (req) => {
     }
 
     const date = (url.searchParams.get("date") || body.date || new Date().toISOString().slice(0, 10)).slice(0, 10);
-    const from30 = daysAgo(date, 30);
+    const from6 = daysAgo(date, 6);
+    const from90 = daysAgo(date, 90);
 
     let tok = await getAccessToken(apiKey, false);
     if (tok.error) {
@@ -199,51 +379,69 @@ export default async (req) => {
       );
     }
 
-    // Official v2 Daily Summaries first, fallback to legacy daily summary
-    let sumRes = await garminGet(`/usersummary-service/v2/dailysummaries?startDate=${date}&endDate=${date}`, tok.token);
+    // 1. Official v2 Daily Summaries (7-day window so today + recent burn are fetched)
+    let sumRes = await garminGet(`/usersummary-service/v2/dailysummaries?startDate=${from6}&endDate=${date}`, tok.token);
     if (sumRes.status === 401) {
       tok = await getAccessToken(apiKey, true);
       if (tok.error) return new Response(JSON.stringify({ ok: false, error: tok.error }), { status: 502, headers });
-      sumRes = await garminGet(`/usersummary-service/v2/dailysummaries?startDate=${date}&endDate=${date}`, tok.token);
-    }
-    if (!sumRes.ok || !extractSummaryItem(sumRes.data)) {
-      const legacySum = await garminGet(`/usersummary-service/usersummary/daily?calendarDate=${date}`, tok.token);
-      if (legacySum.ok && legacySum.data) sumRes = legacySum;
+      sumRes = await garminGet(`/usersummary-service/v2/dailysummaries?startDate=${from6}&endDate=${date}`, tok.token);
     }
 
-    // Weight (last 30 days with includeAll=true) & Nutrition food logs
-    const [weightRangeRes, foodRes] = await Promise.all([
-      garminGet(`/weight-service/weight/range/${from30}/${date}?includeAll=true`, tok.token),
-      garminGet(`/nutrition-service/food/logs/${date}`, tok.token)
+    // 2. Parallel fetch: Weight (90d), Nutrition food logs (today), Running Activities (7d)
+    const [weightRangeRes, foodRes, activitiesRes] = await Promise.all([
+      garminGet(`/weight-service/weight/range/${from90}/${date}?includeAll=true`, tok.token),
+      garminGet(`/nutrition-service/food/logs/${date}`, tok.token),
+      garminGet(`/activitylist-service/activities/search/activities?start=0&limit=30&startDate=${from6}&endDate=${date}`, tok.token)
     ]);
 
-    let weightData = weightRangeRes.ok ? weightRangeRes.data : null;
-    if (!extractWeightKg(weightData)) {
-      const weightAllRes = await garminGet(`/weight-service/weight/all/${from30}/${date}`, tok.token);
-      if (weightAllRes.ok) weightData = weightAllRes.data;
+    // Extract daily summaries by calendar date
+    const summaries = sumRes.ok ? extractSummaryArray(sumRes.data) : [];
+    const recentCalBurn = {};
+    let todaySummary = null;
+
+    for (const s of summaries) {
+      const sDate = String(s?.calendarDate ?? s?.summaryDate ?? s?.date ?? "").slice(0, 10);
+      const b = parseSummaryCalBurn(s);
+      if (/^\d{4}-\d{2}-\d{2}$/.test(sDate) && b !== null) {
+        recentCalBurn[sDate] = b;
+      }
+      if (sDate === date) {
+        todaySummary = s;
+      }
+    }
+    if (!todaySummary && summaries.length === 1) {
+      todaySummary = summaries[0];
     }
 
-    let calBurn = null;
-    let calIn = null;
-    let km = null;
-
-    const item = sumRes.ok ? extractSummaryItem(sumRes.data) : null;
-    if (item) {
-      const activeCal = Number(item.activeKilocalories ?? item.activeCalories ?? 0);
-      const totalCal = Number(item.totalKilocalories ?? item.totalCalories ?? 0);
-      const burned = activeCal > 0 ? activeCal : totalCal;
-      const eaten = Number(item.consumedKilocalories ?? item.caloriesConsumed ?? 0);
-      const meters = Number(item.totalDistanceMeters ?? item.distanceInMeters ?? 0);
-      if (burned > 0) calBurn = Math.round(burned);
-      if (eaten > 0) calIn = Math.round(eaten);
-      if (meters > 0) km = Number((meters / 1000).toFixed(1));
+    // Fallback to single-day legacy endpoint if today's summary was missing
+    if (!todaySummary) {
+      const legacySum = await garminGet(`/usersummary-service/usersummary/daily?calendarDate=${date}`, tok.token);
+      if (legacySum.ok && legacySum.data) {
+        todaySummary = extractSummaryArray(legacySum.data)[0] || legacySum.data;
+      }
     }
 
+    const calBurn = parseSummaryCalBurn(todaySummary);
+    let calIn = parseSummaryCalIn(todaySummary);
     if (calIn === null && foodRes.ok && foodRes.data) {
       calIn = extractCaloriesIn(foodRes.data);
     }
 
-    const kg = extractWeightKg(weightData);
+    // Running km from actual running activities (7-day map + today)
+    const recentRunKm = activitiesRes.ok ? extractRunningKmByDate(activitiesRes.data) : {};
+    const km = recentRunKm[date] ?? null;
+
+    // Body weight (kg): 90d weigh-ins -> fallback to user profile weight
+    let kg = weightRangeRes.ok ? extractWeightKg(weightRangeRes.data) : null;
+    if (kg === null) {
+      const profileRes = await garminGet("/userprofile-service/userprofile/settings", tok.token);
+      if (profileRes.ok && profileRes.data) {
+        kg = normalizeWeightToKg(
+          profileRes.data?.userData?.weight ?? profileRes.data?.weight,
+          profileRes.data?.userData?.measurementSystem
+        );
+      }
+    }
 
     return new Response(
       JSON.stringify({
@@ -253,10 +451,13 @@ export default async (req) => {
         calIn,
         km,
         kg,
+        recentRunKm,
+        recentCalBurn,
         statusCodes: {
           summary: sumRes.status,
           weight: weightRangeRes.status,
-          nutrition: foodRes.status
+          nutrition: foodRes.status,
+          activities: activitiesRes.status
         }
       }),
       { status: 200, headers }
