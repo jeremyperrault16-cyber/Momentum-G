@@ -571,9 +571,12 @@ export default function App() {
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={() => navigateTo('today')}
-              className="font-display shrink-0 whitespace-nowrap text-xl font-extrabold tracking-tight text-[var(--text)]"
+              className="font-display inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-xl font-extrabold tracking-tight text-[var(--text)]"
             >
-              Momentum
+              <span>Momentum</span>
+              <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
+                1.1
+              </span>
             </motion.button>
 
             {/* Desktop Navigation Links with Spring Underline */}
