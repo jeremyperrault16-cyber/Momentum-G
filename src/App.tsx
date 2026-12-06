@@ -422,8 +422,12 @@ export default function App() {
     spawnBurst(18, e);
   };
 
-  const handleSyncGarmin = async () => {
-    const key = (store.garminKey || '').trim();
+  const handleSyncGarmin = async (overrideKey?: string) => {
+    const hasOverride = typeof overrideKey === 'string';
+    const key = (hasOverride ? overrideKey : store.garminKey || '').trim();
+    if (hasOverride && key && key !== store.garminKey) {
+      setStore((p) => ({ ...p, garminKey: key }));
+    }
     setGarminSyncing(true);
     setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
     try {
@@ -437,10 +441,10 @@ export default function App() {
       });
       if (res.status === 404) {
         setGarminStatus({
-          msg: 'Garmin Netlify proxy unavailable here — use Edit All to log calories & distance.',
+          msg: 'Garmin sync function not found on this host — redeploy Netlify with netlify/functions/garmin.mjs.',
           error: true,
         });
-        showToast('Garmin endpoint unavailable locally');
+        showToast('Garmin sync function not live yet');
         return;
       }
       const data = await res.json().catch(() => null);
@@ -704,7 +708,7 @@ export default function App() {
                       );
                       spawnPop(effectiveLevel >= 15 ? '+2 XP' : '+200 kcal', 'warm', e);
                     }}
-                    onSyncGarmin={handleSyncGarmin}
+                    onSyncGarmin={() => handleSyncGarmin()}
                     onUpdateToday={(updater, msg, e) => {
                       const earnedXp = Boolean(msg && msg.includes('XP'));
                       updateToday(updater, msg, earnedXp);

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Bell,
   Crown,
@@ -28,12 +28,34 @@ interface SettingsViewProps {
   onSaveGoals: (goals: MomentumGoals) => void;
   onSaveTimes: (times: ReminderTimes) => void;
   onSaveGarminKey: (key: string) => void;
-  onSyncGarmin: () => void;
+  onSyncGarmin: (overrideKey?: string) => void;
   onOpenResetModal: () => void;
   onToast: (msg: string) => void;
 }
 
 const SIM_PRESETS = [1, 2, 3, 6, 14, 15, 22, 26, 33, 42, 45, 50];
+
+interface GoalsTextDraft {
+  cad: string;
+  kg: string;
+  burn: string;
+  in: string;
+  km: string;
+  savingsGoalCad: string;
+  savingsGoalLabel: string;
+}
+
+function goalsToTextDraft(g: MomentumGoals): GoalsTextDraft {
+  return {
+    cad: String(g.cad),
+    kg: String(g.kg),
+    burn: String(g.burn),
+    in: String(g.in),
+    km: String(g.km),
+    savingsGoalCad: String(g.savingsGoalCad),
+    savingsGoalLabel: g.savingsGoalLabel,
+  };
+}
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
   store,
@@ -51,7 +73,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onOpenResetModal,
   onToast,
 }) => {
-  const [goalsDraft, setGoalsDraft] = useState<MomentumGoals>(store.goals);
+  const [goalsDraft, setGoalsDraft] = useState<GoalsTextDraft>(() =>
+    goalsToTextDraft(store.goals)
+  );
   const [timesDraft, setTimesDraft] = useState<ReminderTimes>(store.times);
   const [garminKeyDraft, setGarminKeyDraft] = useState(store.garminKey);
   const [notifStatus, setNotifStatus] = useState(
@@ -59,7 +83,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   );
   const [showIOSInstall, setShowIOSInstall] = useState(false);
 
+  useEffect(() => {
+    setGoalsDraft(goalsToTextDraft(store.goals));
+  }, [store.goals]);
+
+  useEffect(() => {
+    setGarminKeyDraft(store.garminKey);
+  }, [store.garminKey]);
+
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+
+  const handleSaveGoalsSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsePos = (raw: string, fallback: number, min: number) => {
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= min ? n : fallback;
+    };
+    const nextGoals: MomentumGoals = {
+      cad: Math.round(parsePos(goalsDraft.cad, store.goals.cad, 1)),
+      kg: Number(parsePos(goalsDraft.kg, store.goals.kg, 1).toFixed(1)),
+      burn: Math.round(parsePos(goalsDraft.burn, store.goals.burn, 1)),
+      in: Math.round(parsePos(goalsDraft.in, store.goals.in, 1)),
+      km: Number(parsePos(goalsDraft.km, store.goals.km, 1).toFixed(1)),
+      savingsGoalCad: Math.round(
+        parsePos(goalsDraft.savingsGoalCad, store.goals.savingsGoalCad, 1)
+      ),
+      savingsGoalLabel: goalsDraft.savingsGoalLabel.trim() || 'Savings Goal',
+    };
+    setGoalsDraft(goalsToTextDraft(nextGoals));
+    onSaveGoals(nextGoals);
+  };
 
   const handleEnableNotifications = async () => {
     onSaveTimes(timesDraft);
@@ -248,7 +301,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       )}
 
       {/* 4. METRIC, CAD & SAVINGS GOALS */}
-      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+      <form onSubmit={handleSaveGoalsSubmit} className="space-y-3 border-b border-[var(--border)] pb-6">
         <h2 className="text-base font-bold text-[var(--text)]">Metric & CAD Goals</h2>
         <div className="grid grid-cols-2 gap-3">
           <div>
@@ -257,9 +310,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
             <input
               type="number"
+              inputMode="decimal"
+              min="1"
               value={goalsDraft.cad}
               onChange={(e) =>
-                setGoalsDraft((g) => ({ ...g, cad: Math.max(1, Number(e.target.value) || 35) }))
+                setGoalsDraft((g) => ({ ...g, cad: e.target.value }))
               }
               className="momentum-input"
             />
@@ -270,10 +325,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
             <input
               type="number"
+              inputMode="decimal"
               step="0.1"
+              min="1"
               value={goalsDraft.kg}
               onChange={(e) =>
-                setGoalsDraft((g) => ({ ...g, kg: Number(e.target.value) || 78 }))
+                setGoalsDraft((g) => ({ ...g, kg: e.target.value }))
               }
               className="momentum-input"
             />
@@ -284,9 +341,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
             <input
               type="number"
+              inputMode="numeric"
+              min="1"
               value={goalsDraft.burn}
               onChange={(e) =>
-                setGoalsDraft((g) => ({ ...g, burn: Math.max(1, Number(e.target.value) || 600) }))
+                setGoalsDraft((g) => ({ ...g, burn: e.target.value }))
               }
               className="momentum-input"
             />
@@ -297,9 +356,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
             <input
               type="number"
+              inputMode="numeric"
+              min="1"
               value={goalsDraft.in}
               onChange={(e) =>
-                setGoalsDraft((g) => ({ ...g, in: Math.max(1, Number(e.target.value) || 2200) }))
+                setGoalsDraft((g) => ({ ...g, in: e.target.value }))
               }
               className="momentum-input"
             />
@@ -310,9 +371,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
             <input
               type="number"
+              inputMode="decimal"
+              step="0.1"
+              min="1"
               value={goalsDraft.km}
               onChange={(e) =>
-                setGoalsDraft((g) => ({ ...g, km: Math.max(1, Number(e.target.value) || 30) }))
+                setGoalsDraft((g) => ({ ...g, km: e.target.value }))
               }
               className="momentum-input"
             />
@@ -323,12 +387,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </label>
             <input
               type="number"
+              inputMode="numeric"
+              min="1"
               value={goalsDraft.savingsGoalCad}
               onChange={(e) =>
-                setGoalsDraft((g) => ({
-                  ...g,
-                  savingsGoalCad: Math.max(50, Number(e.target.value) || 1500),
-                }))
+                setGoalsDraft((g) => ({ ...g, savingsGoalCad: e.target.value }))
               }
               className="momentum-input"
             />
@@ -349,13 +412,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           />
         </div>
         <button
-          type="button"
-          onClick={() => onSaveGoals(goalsDraft)}
-          className="min-h-[46px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f]"
+          type="submit"
+          className="min-h-[46px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f] active:scale-[0.98]"
         >
           Save Goals
         </button>
-      </section>
+      </form>
 
       {/* 5. REMINDERS */}
       <section className="space-y-3 border-b border-[var(--border)] pb-6">
@@ -439,7 +501,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <button
             type="button"
             disabled={garminSyncing}
-            onClick={onSyncGarmin}
+            onClick={() => onSyncGarmin(garminKeyDraft.trim())}
             className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)]/20 text-xs font-bold text-[var(--accent)]"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${garminSyncing ? 'animate-spin' : ''}`} />
