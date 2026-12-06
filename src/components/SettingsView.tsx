@@ -487,8 +487,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           type="text"
           value={garminKeyDraft}
           onChange={(e) => setGarminKeyDraft(e.target.value)}
-          placeholder="Paste Garmin Personal API Key"
-          className="momentum-input"
+          placeholder="Paste raw Garmin Personal API Key"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="off"
+          spellCheck={false}
+          className="momentum-input font-mono-num"
         />
         <div className="flex gap-2">
           <button

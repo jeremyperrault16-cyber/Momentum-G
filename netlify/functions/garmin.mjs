@@ -5,6 +5,16 @@ let cachedToken = "";
 let cachedTokenExp = 0;
 let cachedKeyHash = "";
 
+function sanitizeGarminKey(raw) {
+  let k = String(raw || "").trim();
+  k = k.replace(/^["'`]+|["'`]+$/g, "").trim();
+  k = k.replace(/^authorization\s*:\s*/i, "").trim();
+  k = k.replace(/^(?:apikey|bearer)\s+/i, "").trim();
+  k = k.replace(/^["'`]+|["'`]+$/g, "").trim();
+  k = k.replace(/[\s\u200B-\u200D\uFEFF]+/g, "");
+  return k;
+}
+
 async function getAccessToken(apiKey, forceRefresh = false) {
   if (!forceRefresh && cachedToken && cachedKeyHash === apiKey && Date.now() < cachedTokenExp) {
     return { token: cachedToken };
@@ -21,7 +31,13 @@ async function getAccessToken(apiKey, forceRefresh = false) {
   );
   if (!tokRes.ok) {
     const txt = await tokRes.text().catch(() => "");
-    return { error: `Garmin rejected your key (code ${tokRes.status}). Make sure you pasted your Personal API Key.`, detail: txt.slice(0, 200), status: tokRes.status };
+    let errorMsg = `Garmin rejected your key (code ${tokRes.status}). Make sure you pasted your Personal API Key.`;
+    if (tokRes.status === 400) {
+      errorMsg = "Garmin rejected the key format (code 400). Paste only the raw Personal API Key string (not the key name, and no quotes or 'ApiKey' prefix).";
+    } else if (tokRes.status === 401 || tokRes.status === 403) {
+      errorMsg = `Garmin unauthorized (code ${tokRes.status}). Your Personal API Key may be expired, revoked, or incomplete — generate a new one in Garmin Connect Web > Account Settings.`;
+    }
+    return { error: errorMsg, detail: txt.slice(0, 200), status: tokRes.status };
   }
   const tokJson = await tokRes.json().catch(() => ({}));
   const token = tokJson.access_token || tokJson.token || "";
@@ -103,12 +119,12 @@ export default async (req) => {
   try {
     const url = new URL(req.url);
     const body = req.method === "POST" ? await req.json().catch(() => ({})) : {};
-    const apiKey = (
+    const apiKey = sanitizeGarminKey(
       req.headers.get("x-garmin-key") ||
       body.apiKey ||
       process.env.GARMIN_PERSONAL_API_KEY ||
       ""
-    ).trim();
+    );
 
     if (!apiKey) {
       return new Response(

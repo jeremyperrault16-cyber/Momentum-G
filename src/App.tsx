@@ -422,9 +422,21 @@ export default function App() {
     spawnBurst(18, e);
   };
 
+  const cleanGarminKey = (raw: string) =>
+    raw
+      .trim()
+      .replace(/^["'`]+|["'`]+$/g, '')
+      .trim()
+      .replace(/^authorization\s*:\s*/i, '')
+      .trim()
+      .replace(/^(?:apikey|bearer)\s+/i, '')
+      .trim()
+      .replace(/^["'`]+|["'`]+$/g, '')
+      .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
+
   const handleSyncGarmin = async (overrideKey?: string) => {
     const hasOverride = typeof overrideKey === 'string';
-    const key = (hasOverride ? overrideKey : store.garminKey || '').trim();
+    const key = cleanGarminKey(hasOverride ? overrideKey : store.garminKey || '');
     if (hasOverride && key && key !== store.garminKey) {
       setStore((p) => ({ ...p, garminKey: key }));
     }
@@ -477,8 +489,9 @@ export default function App() {
         setGarminStatus({ msg: summary, error: false });
         showToast(summary);
       } else {
-        const errMsg =
+        const baseErr =
           data?.error || 'Garmin sync failed. Check your Personal API Key in Setup.';
+        const errMsg = data?.detail ? `${baseErr} (${data.detail})` : baseErr;
         setGarminStatus({ msg: errMsg, error: true });
         showToast('Garmin sync failed');
       }
@@ -805,7 +818,8 @@ export default function App() {
                       setStore((p) => ({ ...p, times }));
                     }}
                     onSaveGarminKey={(key: string) => {
-                      setStore((p) => ({ ...p, garminKey: key }));
+                      const cleaned = cleanGarminKey(key);
+                      setStore((p) => ({ ...p, garminKey: cleaned }));
                       showToast('Garmin key saved');
                     }}
                     onSyncGarmin={handleSyncGarmin}
