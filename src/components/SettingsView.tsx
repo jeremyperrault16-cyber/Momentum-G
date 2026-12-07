@@ -51,6 +51,7 @@ interface SettingsViewProps {
 }
 
 const SIM_PRESETS = [1, 3, 8, 11, 14, 15, 21, 31, 33, 41, 45, 50];
+const SIMULATOR_PASSWORD = 'momentum2026';
 
 interface ThemeOptionMeta {
   id: ThemeMode;
@@ -171,6 +172,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     'Alerts run while installed as a PWA on mobile or desktop.'
   );
   const [showIOSInstall, setShowIOSInstall] = useState(false);
+  const [pendingSimLevel, setPendingSimLevel] = useState<number | null>(null);
+  const [simPassword, setSimPassword] = useState('');
+  const [simPasswordError, setSimPasswordError] = useState<string | null>(null);
 
   useEffect(() => {
     setGoalsDraft(goalsToTextDraft(store.goals));
@@ -224,11 +228,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   const isSimulating = store.simulatorLevel !== null;
-  const sliderVal = store.simulatorLevel ?? realLevel;
+  const activeSimSliderVal = pendingSimLevel ?? store.simulatorLevel ?? realLevel;
+
+  const handleStageSimLevel = (targetLvl: number) => {
+    setPendingSimLevel(targetLvl);
+    setSimPassword('');
+    setSimPasswordError(null);
+  };
+
+  const handleResetToReal = () => {
+    setPendingSimLevel(null);
+    setSimPassword('');
+    setSimPasswordError(null);
+    onSetSimulatorLevel(null);
+  };
+
+  const handleConfirmSimPassword = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (pendingSimLevel === null) return;
+    if (simPassword.trim() !== SIMULATOR_PASSWORD) {
+      setSimPasswordError('Incorrect password. Try again.');
+      return;
+    }
+    const target = pendingSimLevel;
+    setPendingSimLevel(null);
+    setSimPassword('');
+    setSimPasswordError(null);
+    onSetSimulatorLevel(target);
+  };
 
   return (
     <div className="space-y-6">
-      {/* 1. LEVEL & XP SIMULATOR (Confirmed Phase 1 Feature) */}
+      {/* 1. LEVEL & XP SIMULATOR (Password Protected per Adjustment · Reset Always Unlocked) */}
       <section className="space-y-3 border-b border-[var(--border)] pb-6">
         <div className="flex items-center justify-between gap-2">
           <div>
@@ -237,14 +268,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Level & XP Simulator
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Preview any level (1–50) and test all {ROADMAP_MILESTONES.length} roadmap unlocks without altering your real logs.
+              Preview any level (1–50) and test all {ROADMAP_MILESTONES.length} roadmap unlocks · Password required per adjustment.
             </p>
           </div>
           {isSimulating && (
             <button
               type="button"
-              onClick={() => onSetSimulatorLevel(null)}
-              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl bg-amber-500/18 px-3 text-xs font-bold text-[var(--warm)]"
+              onClick={handleResetToReal}
+              className="inline-flex min-h-[38px] shrink-0 items-center gap-1 rounded-xl bg-amber-500/18 px-3 text-xs font-bold text-[var(--warm)] transition-colors hover:bg-amber-500/28 active:scale-95"
             >
               <RotateCcw className="h-3.5 w-3.5" />
               Reset to Real
@@ -253,14 +284,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
 
         <div className="momentum-surface space-y-3.5 rounded-2xl p-4">
-          <div className="flex items-baseline justify-between">
-            <span className="text-xs font-semibold text-[var(--text)]">
-              {isSimulating ? `Previewing Level ${sliderVal}` : `Real Level ${realLevel}`}
+          <div className="flex items-baseline justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--text)]">
+              <Lock className="h-3.5 w-3.5 text-[var(--muted)]" />
+              {pendingSimLevel !== null
+                ? `Selected Level ${pendingSimLevel} (confirm below)`
+                : isSimulating
+                  ? `Previewing Level ${store.simulatorLevel}`
+                  : `Real Level ${realLevel}`}
             </span>
             <span className="font-mono-num text-xs text-[var(--accent)]">
-              {isSimulating
-                ? `${xpForLevel(sliderVal).toLocaleString()} XP simulated`
-                : `${realTotalXp.toLocaleString()} real XP`}
+              {pendingSimLevel !== null
+                ? `${xpForLevel(pendingSimLevel).toLocaleString()} XP target`
+                : isSimulating
+                  ? `${xpForLevel(store.simulatorLevel as number).toLocaleString()} XP simulated`
+                  : `${realTotalXp.toLocaleString()} real XP`}
             </span>
           </div>
 
@@ -268,38 +306,102 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             type="range"
             min={1}
             max={MAX_LEVEL}
-            value={sliderVal}
-            onChange={(e) => onSetSimulatorLevel(Number(e.target.value))}
+            value={activeSimSliderVal}
+            onChange={(e) => handleStageSimLevel(Number(e.target.value))}
             className="w-full accent-[var(--accent)]"
           />
 
           <div className="flex flex-wrap gap-1.5">
             <button
               type="button"
-              onClick={() => onSetSimulatorLevel(null)}
+              onClick={handleResetToReal}
               className={`min-h-[36px] rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                !isSimulating
+                !isSimulating && pendingSimLevel === null
                   ? 'bg-[var(--accent-2)] text-[#05111f]'
                   : 'bg-[var(--surface-strong)] text-[var(--muted)] hover:text-[var(--text)]'
               }`}
             >
               Real (Lvl {realLevel})
             </button>
-            {SIM_PRESETS.map((lvl) => (
-              <button
-                key={lvl}
-                type="button"
-                onClick={() => onSetSimulatorLevel(lvl)}
-                className={`font-mono-num min-h-[36px] rounded-lg px-2.5 text-xs font-semibold transition-colors ${
-                  store.simulatorLevel === lvl
-                    ? 'bg-[var(--accent)] text-[#05111f]'
-                    : 'bg-[var(--surface-strong)] text-[var(--muted)] hover:text-[var(--text)]'
-                }`}
-              >
-                L{lvl}
-              </button>
-            ))}
+            {SIM_PRESETS.map((lvl) => {
+              const isSelected =
+                pendingSimLevel !== null ? pendingSimLevel === lvl : store.simulatorLevel === lvl;
+              return (
+                <button
+                  key={lvl}
+                  type="button"
+                  onClick={() => handleStageSimLevel(lvl)}
+                  className={`font-mono-num min-h-[36px] rounded-lg px-2.5 text-xs font-semibold transition-colors ${
+                    isSelected
+                      ? 'bg-[var(--accent)] text-[#05111f]'
+                      : 'bg-[var(--surface-strong)] text-[var(--muted)] hover:text-[var(--text)]'
+                  }`}
+                >
+                  L{lvl}
+                </button>
+              );
+            })}
           </div>
+
+          <AnimatePresence initial={false}>
+            {pendingSimLevel !== null && (
+              <motion.form
+                key="sim-password-gate"
+                onSubmit={handleConfirmSimPassword}
+                initial={{ opacity: 0, height: 0, y: -4 }}
+                animate={{ opacity: 1, height: 'auto', y: 0 }}
+                exit={{ opacity: 0, height: 0, y: -4 }}
+                transition={{ duration: 0.18, ease: [0.16, 1, 0.3, 1] }}
+                className="overflow-hidden"
+              >
+                <div className="space-y-2.5 rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] p-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-[var(--text)]">
+                      Enter password to preview Level {pendingSimLevel}
+                    </span>
+                    <span className="font-mono-num text-[11px] text-[var(--muted)]">
+                      {xpForLevel(pendingSimLevel).toLocaleString()} XP
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <input
+                      type="password"
+                      autoComplete="off"
+                      value={simPassword}
+                      onChange={(e) => {
+                        setSimPassword(e.target.value);
+                        if (simPasswordError) setSimPasswordError(null);
+                      }}
+                      placeholder="Simulator password"
+                      className="momentum-input flex-1 !py-2 !text-xs"
+                    />
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="submit"
+                        className="min-h-[40px] flex-1 whitespace-nowrap rounded-xl bg-[var(--accent)] px-4 text-xs font-bold text-[#05111f] transition-transform active:scale-95 sm:flex-none"
+                      >
+                        Unlock & Apply
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setPendingSimLevel(null);
+                          setSimPassword('');
+                          setSimPasswordError(null);
+                        }}
+                        className="min-h-[40px] whitespace-nowrap rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+                      >
+                        Cancel
+                      </button>
+                    </div>
+                  </div>
+                  {simPasswordError && (
+                    <p className="text-xs font-medium text-[var(--rose)]">{simPasswordError}</p>
+                  )}
+                </div>
+              </motion.form>
+            )}
+          </AnimatePresence>
         </div>
       </section>
 

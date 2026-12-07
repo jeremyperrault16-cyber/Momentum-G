@@ -57,6 +57,10 @@ interface TodayViewProps {
   };
   garminSyncing: boolean;
   garminStatus: { msg: string; error: boolean } | null;
+  focusSprintsOpen: boolean;
+  energyFitnessOpen: boolean;
+  onToggleFocusSprints: () => void;
+  onToggleEnergyFitness: () => void;
   onLogPushupSet: (e?: React.MouseEvent) => void;
   onLogFocusBlock: (e?: React.MouseEvent) => void;
   onDefeatBossBattle: (e?: React.MouseEvent) => void;
@@ -104,6 +108,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
   dailySideQuest,
   garminSyncing,
   garminStatus,
+  focusSprintsOpen,
+  energyFitnessOpen,
+  onToggleFocusSprints,
+  onToggleEnergyFitness,
   onLogPushupSet,
   onLogFocusBlock,
   onDefeatBossBattle,
@@ -242,654 +250,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
 
   return (
     <div className="space-y-6">
-      {/* 1. QUICK XP KEYS (CAPPED DAILY ACTIONS) */}
-      <section className="space-y-3 border-b border-[var(--border)] pb-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 className="text-base font-bold text-[var(--text)]">Quick XP Actions</h2>
-          <span className="font-mono-num text-xs text-[var(--muted)]">
-            {today.pushups} push-ups · {today.focusMin}m focus
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {/* 10 Push-ups (Lvl 1 | 10 XP x 5 = 50 XP) */}
-          <motion.button
-            type="button"
-            whileHover={{ y: -1.5 }}
-            whileTap={{ scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
-            onClick={(e) => onLogPushupSet(e)}
-            className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-[var(--accent-2)]">
-                <Dumbbell className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-bold text-[var(--text)]">
-                  10 Push-ups
-                </div>
-                <div className="font-mono-num text-xs text-[var(--muted)]">
-                  Fitness · {pushupAction?.uses ?? 0}/{ACTION_CAPS.PUSHUP_SETS} sets ·{' '}
-                  {pushupAction?.xpEarned ?? 0}/50 XP
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono-num shrink-0 text-xs font-bold ${
-                (pushupAction?.uses ?? 0) >= ACTION_CAPS.PUSHUP_SETS
-                  ? 'text-[var(--muted)]'
-                  : 'text-[var(--accent-2)]'
-              }`}
-            >
-              {(pushupAction?.uses ?? 0) >= ACTION_CAPS.PUSHUP_SETS ? 'Capped' : '+10 XP'}
-            </span>
-          </motion.button>
-
-          {/* 15m Deep Focus (Lvl 1 | 10 XP x 5 = 50 XP) */}
-          <motion.button
-            type="button"
-            whileHover={{ y: -1.5 }}
-            whileTap={{ scale: 0.94 }}
-            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
-            onClick={(e) => onLogFocusBlock(e)}
-            className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-[var(--purple)]">
-                <Brain className="h-5 w-5" />
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-sm font-bold text-[var(--text)]">
-                  15m Deep Focus
-                </div>
-                <div className="font-mono-num text-xs text-[var(--muted)]">
-                  Focus · {focusAction?.uses ?? 0}/{ACTION_CAPS.FOCUS_BLOCKS} blocks ·{' '}
-                  {focusAction?.xpEarned ?? 0}/50 XP
-                </div>
-              </div>
-            </div>
-            <span
-              className={`font-mono-num shrink-0 text-xs font-bold ${
-                (focusAction?.uses ?? 0) >= ACTION_CAPS.FOCUS_BLOCKS
-                  ? 'text-[var(--muted)]'
-                  : 'text-[var(--purple)]'
-              }`}
-            >
-              {(focusAction?.uses ?? 0) >= ACTION_CAPS.FOCUS_BLOCKS ? 'Capped' : '+10 XP'}
-            </span>
-          </motion.button>
-        </div>
-
-        {/* Level 22 Custom XP Action Builder */}
-        {activeLevel >= 22 && (
-          <div className="momentum-surface rounded-2xl p-3.5">
-            {editingCustomKey ? (
-              <div className="space-y-2.5">
-                <div className="text-xs font-semibold text-[var(--text)]">
-                  Edit Custom Habit Key (Level 22 · Max 1 key, max 25 XP/day)
-                </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <input
-                    type="text"
-                    value={customLabelDraft}
-                    onChange={(e) => setCustomLabelDraft(e.target.value)}
-                    placeholder="Habit name"
-                    className="momentum-input sm:col-span-2 !py-2 !text-xs"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    max={25}
-                    value={customXpDraft}
-                    onChange={(e) => setCustomXpDraft(e.target.value)}
-                    placeholder="XP (1-25)"
-                    className="momentum-input !py-2 !text-xs"
-                  />
-                </div>
-                <div className="flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setEditingCustomKey(false)}
-                    className="min-h-[38px] rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)]"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const cleanXp = Math.min(25, Math.max(1, Number(customXpDraft) || 15));
-                      onUpdateCustomActionConfig({
-                        label: customLabelDraft.trim() || 'Custom Habit',
-                        xp: cleanXp,
-                      });
-                      setEditingCustomKey(false);
-                    }}
-                    className="min-h-[38px] rounded-xl bg-[var(--accent-2)] px-4 text-xs font-bold text-[#05111f]"
-                  >
-                    Save Key
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  type="button"
-                  onClick={onToggleCustomAction}
-                  className="flex min-h-[44px] flex-1 items-center gap-2.5 text-left"
-                >
-                  <span
-                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
-                      today.customActionDone
-                        ? 'bg-[var(--accent-2)] text-[#05111f]'
-                        : 'bg-[var(--surface-strong)] text-[var(--accent)]'
-                    }`}
-                  >
-                    {today.customActionDone ? (
-                      <Check className="h-4 w-4" />
-                    ) : (
-                      <Sparkles className="h-4 w-4" />
-                    )}
-                  </span>
-                  <div className="min-w-0">
-                    <div className="truncate text-sm font-semibold text-[var(--text)]">
-                      {store.customAction.label}
-                    </div>
-                    <div className="font-mono-num text-xs text-[var(--muted)]">
-                      Custom Key · Lvl 22 · +{store.customAction.xp} XP{' '}
-                      {today.customActionDone ? '· Done' : '· 0/1'}
-                    </div>
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCustomLabelDraft(store.customAction.label);
-                    setCustomXpDraft(String(store.customAction.xp));
-                    setEditingCustomKey(true);
-                  }}
-                  className="min-h-[40px] rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
-                >
-                  Edit
-                </button>
-              </div>
-            )}
-          </div>
-        )}
-      </section>
-
-      {/* 2. FOCUS TIMERS (LVL 2 & LVL 14) */}
-      <section className="space-y-3 border-b border-[var(--border)] pb-6">
-        <div className="flex items-baseline justify-between">
-          <h2 className="text-base font-bold text-[var(--text)]">Focus Sprints</h2>
-          <span className="text-xs text-[var(--muted)]">
-            {activeLevel >= 14 ? '15m Bell & 45m Boss active' : 'Unlockable sprint timers'}
-          </span>
-        </div>
-        <FocusTimers
-          activeLevel={activeLevel}
-          totalXp={effectiveXp}
-          focusBlocksToday={today.focusBlocks || 0}
-          bossBattleDone={today.bossBattleDone}
-          bossTaskName={today.bossTaskName}
-          onCompleteFocusSprint={onLogFocusBlock}
-          onUpdateBossTask={onUpdateBossTask}
-          onDefeatBossBattle={onDefeatBossBattle}
-        />
-      </section>
-
-      {/* 3. ENERGY & FITNESS (+ LVL 15 CALORIE XP) */}
-      <section className="space-y-3 border-b border-[var(--border)] pb-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="text-base font-bold text-[var(--text)]">Energy & Fitness</h2>
-            <div className="font-mono-num text-xs text-[var(--muted)]">
-              {activeLevel >= 15
-                ? `Active Calorie XP · +${calAction?.xpEarned ?? 0}/40 XP (0.04 XP/kcal)`
-                : `Active Calorie XP (+40/day) unlocks at Level 15`}
-            </div>
-          </div>
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={onSyncGarmin}
-              disabled={garminSyncing}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-60"
-            >
-              <RefreshCw className={`h-3.5 w-3.5 ${garminSyncing ? 'animate-spin text-[var(--accent)]' : ''}`} />
-              Garmin Sync
-            </button>
-            <button
-              type="button"
-              onClick={() => onOpenHealthModal('Edit Calories, km & kg')}
-              className="inline-flex min-h-[40px] items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
-            >
-              Edit All
-            </button>
-          </div>
-        </div>
-
-        {garminStatus && (
-          <p
-            className="text-xs font-medium"
-            style={{ color: garminStatus.error ? 'var(--rose)' : 'var(--accent-2)' }}
-          >
-            {garminStatus.msg}
-          </p>
-        )}
-
-        <div className="grid grid-cols-2 gap-3">
-          <button
-            type="button"
-            onClick={() => onOpenHealthModal('Log Active Burn')}
-            className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
-          >
-            <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
-              <circle cx="50" cy="50" r="38" fill="none" stroke="var(--track)" strokeWidth="12" />
-              <circle
-                cx="50"
-                cy="50"
-                r="38"
-                fill="none"
-                stroke="var(--warm)"
-                strokeWidth="12"
-                strokeLinecap="round"
-                strokeDasharray="238.8"
-                strokeDashoffset={(238.8 * (1 - Math.min(1, burnPct / 100))).toFixed(2)}
-                className="transition-[stroke-dashoffset] duration-700 ease-out"
-              />
-            </svg>
-            <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
-              {burnPct}% Active
-            </div>
-            <div className="font-mono-num text-xs text-[var(--muted)]">
-              {today.calBurn.toLocaleString()} / {burnGoal.toLocaleString()} kcal
-            </div>
-          </button>
-
-          {(() => {
-            const calInVal = Number(today.calIn || 0);
-            const totalSpent = Number(today.calTotalBurn || 0);
-            const balanceScale = Math.max(calInVal, totalSpent, inGoal, 1);
-            const outerRatio = Math.min(1, calInVal / balanceScale);
-            const innerRatio = Math.min(1, totalSpent / balanceScale);
-            const netKcal = Math.round(calInVal - totalSpent);
-            const hasTotalSpent = totalSpent > 0;
-            return (
-              <button
-                type="button"
-                onClick={() => onOpenHealthModal('Calories In & Total Spent')}
-                className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
-              >
-                <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
-                  {/* Outer Ring: Calories In */}
-                  <circle cx="50" cy="50" r="39" fill="none" stroke="var(--track)" strokeWidth="9.5" />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="39"
-                    fill="none"
-                    stroke="var(--accent-2)"
-                    strokeWidth="9.5"
-                    strokeLinecap="round"
-                    strokeDasharray="245.04"
-                    strokeDashoffset={(245.04 * (1 - outerRatio)).toFixed(2)}
-                    className="transition-[stroke-dashoffset] duration-700 ease-out"
-                  />
-                  {/* Inner Ring: Total Calories Spent (BMR + Active) */}
-                  <circle cx="50" cy="50" r="26" fill="none" stroke="var(--track)" strokeWidth="8.5" />
-                  <circle
-                    cx="50"
-                    cy="50"
-                    r="26"
-                    fill="none"
-                    stroke="var(--accent)"
-                    strokeWidth="8.5"
-                    strokeLinecap="round"
-                    strokeDasharray="163.36"
-                    strokeDashoffset={(163.36 * (1 - innerRatio)).toFixed(2)}
-                    className="transition-[stroke-dashoffset] duration-700 ease-out"
-                  />
-                </svg>
-                {hasTotalSpent ? (
-                  <>
-                    <div
-                      className="font-mono-num mt-2 text-sm font-bold"
-                      style={{ color: netKcal <= 0 ? 'var(--accent-2)' : 'var(--warm)' }}
-                    >
-                      {netKcal > 0
-                        ? `+${netKcal.toLocaleString()} kcal`
-                        : `${netKcal.toLocaleString()} kcal`}{' '}
-                      <span className="text-[11px] font-semibold opacity-85">
-                        {netKcal <= 0 ? 'net' : 'over'}
-                      </span>
-                    </div>
-                    <div className="font-mono-num mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-[var(--muted)]">
-                      <span className="inline-flex items-center gap-1">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: 'var(--accent-2)' }}
-                        />
-                        {calInVal.toLocaleString()}
-                      </span>
-                      <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1">
-                        <span
-                          className="h-1.5 w-1.5 rounded-full"
-                          style={{ backgroundColor: 'var(--accent)' }}
-                        />
-                        {totalSpent.toLocaleString()}
-                      </span>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
-                      {inPct}% Cal In
-                    </div>
-                    <div className="font-mono-num text-xs text-[var(--muted)]">
-                      {calInVal.toLocaleString()} / {inGoal.toLocaleString()} kcal
-                    </div>
-                  </>
-                )}
-              </button>
-            );
-          })()}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => onOpenHealthModal('Log Distance & Weight')}
-          className="momentum-surface w-full rounded-2xl p-3.5 text-left transition-colors hover:bg-[var(--surface-hover)]"
-        >
-          <div className="font-mono-num mb-2 flex items-center justify-between text-xs font-semibold">
-            <span className="text-[var(--text)]">
-              {today.km.toFixed(1)} km today · {Number(store.goals.kg || 78).toFixed(1)} kg
-            </span>
-            <span className="text-[var(--muted)]">
-              {weeklyKm.toFixed(1)} / {kmGoal} km (7d)
-            </span>
-          </div>
-          <div className="h-2 overflow-hidden rounded-full bg-[var(--track)]">
-            <div
-              className="h-full rounded-full transition-[width] duration-500"
-              style={{
-                width: `${Math.min(100, (weeklyKm / kmGoal) * 100)}%`,
-                background: 'linear-gradient(90deg, #0284c7, var(--accent))',
-              }}
-            />
-          </div>
-        </button>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={onQuickAddKm}
-            className="min-h-[44px] rounded-xl bg-[var(--accent)]/15 px-3.5 text-xs font-bold text-[var(--accent)] transition-transform hover:bg-[var(--accent)]/25 active:scale-95"
-          >
-            +5 km Run
-          </button>
-          <button
-            type="button"
-            onClick={onQuickAddBurn}
-            className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] transition-transform hover:bg-[var(--surface-hover)] active:scale-95"
-          >
-            +200 kcal Burn{activeLevel >= 15 ? ' (+8 XP)' : ''}
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenHealthModal('Update Body Weight (kg)')}
-            className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] transition-transform hover:bg-[var(--surface-hover)] active:scale-95"
-          >
-            Log kg
-          </button>
-        </div>
-      </section>
-
-      {/* 4. FINANCE & CAD SPENDING (ZERO-SPEND LVL 1, TRACKER LVL 3, UNDER-BUDGET LVL 45) */}
-      <section className="space-y-3 border-b border-[var(--border)] pb-6">
-        <div className="flex items-center justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-[var(--text)]">
-              <Wallet className="h-4 w-4 text-[var(--warm)]" />
-              Finance & CAD Spending
-            </h2>
-            <div className="font-mono-num text-xs text-[var(--muted)]">
-              {spendStreak}d discipline streak
-              {activeLevel >= 35 ? ` · ${noSpendWeekends} No-Spend Weekends` : ''}
-            </div>
-          </div>
-          {activeLevel >= 3 && (
-            <button
-              type="button"
-              onClick={() => {
-                triggerHaptic(8);
-                setSpendGraphOpen((o) => !o);
-              }}
-              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
-            >
-              7d Graph
-              <ChevronDown
-                className={`h-3.5 w-3.5 transition-transform ${spendGraphOpen ? 'rotate-180' : ''}`}
-              />
-            </button>
-          )}
-        </div>
-
-        {/* Level 3 Gated Spending Tracker & Graph */}
-        {activeLevel >= 3 ? (
-          <div className="space-y-3">
-            <div className="momentum-surface rounded-2xl p-3.5">
-              <div className="font-mono-num mb-2 flex items-center justify-between text-xs">
-                <span className="font-semibold text-[var(--text)]">
-                  {today.zeroSpendLocked && today.cad === 0
-                    ? `Zero-Spend locked · $0 / $${cadLimit} CAD`
-                    : `$${today.cad.toFixed(0)} CAD / $${cadLimit} CAD limit`}
-                </span>
-                <span className="text-[var(--muted)]">
-                  {today.zeroSpendLocked && today.cad === 0 ? 'Spendless' : `${spendPct}%`}
-                </span>
-              </div>
-              <div className="h-2 overflow-hidden rounded-full bg-[var(--track)]">
-                <div
-                  className="h-full rounded-full transition-[width] duration-500"
-                  style={{
-                    width: `${
-                      today.zeroSpendLocked && today.cad === 0
-                        ? 100
-                        : Math.min(100, spendPct)
-                    }%`,
-                    background:
-                      today.zeroSpendLocked && today.cad === 0
-                        ? 'linear-gradient(90deg, #10b981, var(--accent-2))'
-                        : today.cad > cadLimit
-                        ? 'linear-gradient(90deg, #e11d48, var(--rose))'
-                        : 'linear-gradient(90deg, #f59e0b, #fde68a)',
-                  }}
-                />
-              </div>
-            </div>
-
-            <AnimatePresence initial={false}>
-              {spendGraphOpen && (
-                <motion.div
-                  key="spend-graph"
-                  initial={{ opacity: 0, height: 0, y: -6 }}
-                  animate={{ opacity: 1, height: 'auto', y: 0 }}
-                  exit={{ opacity: 0, height: 0, y: -6 }}
-                  transition={{ type: 'spring', stiffness: 360, damping: 32 }}
-                  className="overflow-hidden"
-                >
-                  <div className="momentum-surface rounded-2xl p-3.5">
-                    <svg className="block h-[132px] w-full overflow-visible" viewBox="0 0 360 132">
-                      <defs>
-                        <linearGradient id="cadSpendGrad" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.32" />
-                          <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
-                        </linearGradient>
-                      </defs>
-                      <motion.path
-                        d={spendChart.area}
-                        fill="url(#cadSpendGrad)"
-                        initial={{ opacity: 0 }}
-                        animate={{ opacity: 1 }}
-                        transition={{ duration: 0.4 }}
-                      />
-                      <motion.path
-                        d={spendChart.line}
-                        fill="none"
-                        stroke="var(--warm)"
-                        strokeWidth="2.8"
-                        strokeLinecap="round"
-                        initial={{ pathLength: 0 }}
-                        animate={{ pathLength: 1 }}
-                        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-                      />
-                      {spendChart.coords.map((c, idx) => (
-                        <motion.circle
-                          key={idx}
-                          cx={c.x}
-                          cy={c.y}
-                          r="3.8"
-                          fill="var(--warm)"
-                          initial={{ scale: 0, opacity: 0 }}
-                          animate={{ scale: 1, opacity: 1 }}
-                          transition={{ delay: 0.1 + idx * 0.04, type: 'spring', stiffness: 450, damping: 24 }}
-                        />
-                      ))}
-                    </svg>
-                    <div className="font-mono-num mt-1 text-xs text-[var(--muted)]">
-                      Last 7 days total: ${spendChart.sum7.toFixed(0)} CAD (Avg $
-                      {(spendChart.sum7 / 7).toFixed(0)}/day)
-                    </div>
-                  </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
-          </div>
-        ) : (
-          <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
-            <div className="text-xs text-[var(--muted)]">
-              <strong className="text-[var(--text)]">CAD Spending Tracker & 7d Graph</strong>{' '}
-              unlocks at Level 3 ({Math.max(0, xpForLevel(3) - effectiveXp).toLocaleString()} XP
-              away). Zero-Spend Bonus is active below.
-            </div>
-            <Lock className="h-4 w-4 shrink-0 text-[var(--muted)]" />
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          {/* Zero-Spend Bonus — Active at Level 1 */}
-          <button
-            type="button"
-            onClick={onClaimZeroSpend}
-            className={`min-h-[44px] rounded-xl px-4 text-xs font-bold transition-transform active:scale-95 ${
-              today.zeroSpendLocked && today.cad === 0
-                ? 'bg-emerald-500/20 text-[var(--accent-2)]'
-                : 'bg-amber-500/18 text-[var(--warm)] hover:bg-amber-500/25'
-            }`}
-          >
-            {today.zeroSpendLocked && today.cad === 0
-              ? 'Zero-Spend Claimed (+65 XP)'
-              : 'Zero-Spend Day (+65 XP)'}
-          </button>
-
-          {/* Under-Budget Bonus — Unlocks at Level 45 */}
-          {activeLevel >= 45 ? (
-            <button
-              type="button"
-              onClick={onClaimUnderBudget}
-              disabled={!isWithinBudget}
-              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-transform active:scale-95 disabled:opacity-40 ${
-                today.underBudgetClaimed && isWithinBudget
-                  ? 'bg-emerald-500/20 text-[var(--accent-2)]'
-                  : 'bg-[var(--surface-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
-              }`}
-            >
-              <ShieldCheck className="h-3.5 w-3.5" />
-              {today.underBudgetClaimed && isWithinBudget
-                ? 'Under-Budget (+30 XP)'
-                : 'Under-Budget (+30 XP)'}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={onOpenRoadmap}
-              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-medium text-[var(--muted)]"
-            >
-              <Lock className="h-3.5 w-3.5" />
-              Under-Budget (+30 XP · Lvl 45)
-            </button>
-          )}
-
-          {activeLevel >= 3 && (
-            <>
-              <button
-                type="button"
-                onClick={(e) => onAddSpend(5, e)}
-                className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
-              >
-                +$5
-              </button>
-              <button
-                type="button"
-                onClick={(e) => onAddSpend(15, e)}
-                className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
-              >
-                +$15
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowCustomCad((s) => !s)}
-                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)]"
-              >
-                <Plus className="h-3.5 w-3.5" /> CAD
-              </button>
-            </>
-          )}
-        </div>
-
-        <AnimatePresence initial={false}>
-          {showCustomCad && activeLevel >= 3 && (
-            <motion.form
-              key="custom-cad-form"
-              initial={{ opacity: 0, height: 0, y: -4 }}
-              animate={{ opacity: 1, height: 'auto', y: 0 }}
-              exit={{ opacity: 0, height: 0, y: -4 }}
-              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
-              className="flex items-center gap-2 overflow-hidden"
-              onSubmit={(e) => {
-                e.preventDefault();
-                const val = parseFloat(customCadInput);
-                if (!isNaN(val) && val > 0) {
-                  onAddSpend(val);
-                  setCustomCadInput('');
-                  setShowCustomCad(false);
-                }
-              }}
-            >
-              <input
-                type="number"
-                step="0.01"
-                min="0.01"
-                value={customCadInput}
-                onChange={(e) => setCustomCadInput(e.target.value)}
-                placeholder="Amount in CAD (e.g. 12.50)"
-                className="momentum-input !py-2.5"
-              />
-              <motion.button
-                type="submit"
-                whileTap={{ scale: 0.94 }}
-                className="min-h-[44px] shrink-0 rounded-xl bg-[var(--warm)] px-4 text-xs font-bold text-[#05111f]"
-              >
-                Add
-              </motion.button>
-            </motion.form>
-          )}
-        </AnimatePresence>
-      </section>
-
-      {/* 5. DAILY CHECK-IN (MINDFULNESS: 15/10/15/10 + 15 BONUS = 65 XP) */}
+      {/* 1. DAILY CHECK-IN (DIRECTLY BELOW DAILY PILLAR CAPS · 15/10/15/10 + 15 BONUS = 65 XP) */}
       <section className="space-y-3 border-b border-[var(--border)] pb-6">
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
@@ -1345,6 +706,783 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </AnimatePresence>
       </section>
 
+      {/* 2. QUICK XP KEYS (CAPPED DAILY ACTIONS) + LVL 8 DAILY SIDE-QUEST */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="text-base font-bold text-[var(--text)]">Quick XP Actions</h2>
+          <span className="font-mono-num text-xs text-[var(--muted)]">
+            {today.pushups} push-ups · {today.focusMin}m focus
+          </span>
+        </div>
+
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+          {/* 10 Push-ups (Lvl 1 | 10 XP x 5 = 50 XP) */}
+          <motion.button
+            type="button"
+            whileHover={{ y: -1.5 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+            onClick={(e) => onLogPushupSet(e)}
+            className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-[var(--accent-2)]">
+                <Dumbbell className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-[var(--text)]">
+                  10 Push-ups
+                </div>
+                <div className="font-mono-num text-xs text-[var(--muted)]">
+                  Fitness · {pushupAction?.uses ?? 0}/{ACTION_CAPS.PUSHUP_SETS} sets ·{' '}
+                  {pushupAction?.xpEarned ?? 0}/50 XP
+                </div>
+              </div>
+            </div>
+            <span
+              className={`font-mono-num shrink-0 text-xs font-bold ${
+                (pushupAction?.uses ?? 0) >= ACTION_CAPS.PUSHUP_SETS
+                  ? 'text-[var(--muted)]'
+                  : 'text-[var(--accent-2)]'
+              }`}
+            >
+              {(pushupAction?.uses ?? 0) >= ACTION_CAPS.PUSHUP_SETS ? 'Capped' : '+10 XP'}
+            </span>
+          </motion.button>
+
+          {/* 15m Deep Focus (Lvl 1 | 10 XP x 5 = 50 XP) */}
+          <motion.button
+            type="button"
+            whileHover={{ y: -1.5 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+            onClick={(e) => onLogFocusBlock(e)}
+            className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-[var(--purple)]">
+                <Brain className="h-5 w-5" />
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-sm font-bold text-[var(--text)]">
+                  15m Deep Focus
+                </div>
+                <div className="font-mono-num text-xs text-[var(--muted)]">
+                  Focus · {focusAction?.uses ?? 0}/{ACTION_CAPS.FOCUS_BLOCKS} blocks ·{' '}
+                  {focusAction?.xpEarned ?? 0}/50 XP
+                </div>
+              </div>
+            </div>
+            <span
+              className={`font-mono-num shrink-0 text-xs font-bold ${
+                (focusAction?.uses ?? 0) >= ACTION_CAPS.FOCUS_BLOCKS
+                  ? 'text-[var(--muted)]'
+                  : 'text-[var(--purple)]'
+              }`}
+            >
+              {(focusAction?.uses ?? 0) >= ACTION_CAPS.FOCUS_BLOCKS ? 'Capped' : '+10 XP'}
+            </span>
+          </motion.button>
+        </div>
+
+        {/* Level 8: Mystery Daily Side-Quest directly under Quick XP Actions when unlocked */}
+        {activeLevel >= 8 && (
+          <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl p-4">
+            <div className="min-w-0">
+              <div className="font-mono-num flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium text-[var(--muted)]">
+                <span>Lvl 8 · Daily Side-Quest</span>
+                <span aria-hidden="true">·</span>
+                <span style={{ color: PILLAR_META[dailySideQuest.quest.category].color }}>
+                  {dailySideQuest.quest.categoryLabel}
+                </span>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {dailySideQuest.positionInCycle}/{SIDE_QUEST_COUNT}
+                </span>
+              </div>
+              <div className="mt-1 text-sm font-bold text-[var(--text)]">
+                {dailySideQuest.quest.text}
+              </div>
+              <div className="font-mono-num mt-0.5 text-xs text-[var(--muted)]">
+                Mindfulness · {today.sideQuestDone ? '15/15 XP earned' : '+15 XP bonus'}
+              </div>
+            </div>
+            <motion.button
+              type="button"
+              whileTap={{ scale: 0.94 }}
+              onClick={(e) => onToggleSideQuest(e)}
+              className={`min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition-colors ${
+                today.sideQuestDone
+                  ? 'bg-[var(--accent-2)] text-[#05111f]'
+                  : 'bg-[var(--surface-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
+              }`}
+            >
+              {today.sideQuestDone ? 'Done ✓' : '+15 XP'}
+            </motion.button>
+          </div>
+        )}
+
+        {/* Level 22 Custom XP Action Builder */}
+        {activeLevel >= 22 && (
+          <div className="momentum-surface rounded-2xl p-3.5">
+            {editingCustomKey ? (
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold text-[var(--text)]">
+                  Edit Custom Habit Key (Level 22 · Max 1 key, max 25 XP/day)
+                </div>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <input
+                    type="text"
+                    value={customLabelDraft}
+                    onChange={(e) => setCustomLabelDraft(e.target.value)}
+                    placeholder="Habit name"
+                    className="momentum-input sm:col-span-2 !py-2 !text-xs"
+                  />
+                  <input
+                    type="number"
+                    min={1}
+                    max={25}
+                    value={customXpDraft}
+                    onChange={(e) => setCustomXpDraft(e.target.value)}
+                    placeholder="XP (1-25)"
+                    className="momentum-input !py-2 !text-xs"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setEditingCustomKey(false)}
+                    className="min-h-[38px] rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cleanXp = Math.min(25, Math.max(1, Number(customXpDraft) || 15));
+                      onUpdateCustomActionConfig({
+                        label: customLabelDraft.trim() || 'Custom Habit',
+                        xp: cleanXp,
+                      });
+                      setEditingCustomKey(false);
+                    }}
+                    className="min-h-[38px] rounded-xl bg-[var(--accent-2)] px-4 text-xs font-bold text-[#05111f]"
+                  >
+                    Save Key
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={onToggleCustomAction}
+                  className="flex min-h-[44px] flex-1 items-center gap-2.5 text-left"
+                >
+                  <span
+                    className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
+                      today.customActionDone
+                        ? 'bg-[var(--accent-2)] text-[#05111f]'
+                        : 'bg-[var(--surface-strong)] text-[var(--accent)]'
+                    }`}
+                  >
+                    {today.customActionDone ? (
+                      <Check className="h-4 w-4" />
+                    ) : (
+                      <Sparkles className="h-4 w-4" />
+                    )}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="truncate text-sm font-semibold text-[var(--text)]">
+                      {store.customAction.label}
+                    </div>
+                    <div className="font-mono-num text-xs text-[var(--muted)]">
+                      Custom Key · Lvl 22 · +{store.customAction.xp} XP{' '}
+                      {today.customActionDone ? '· Done' : '· 0/1'}
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCustomLabelDraft(store.customAction.label);
+                    setCustomXpDraft(String(store.customAction.xp));
+                    setEditingCustomKey(true);
+                  }}
+                  className="min-h-[40px] rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+                >
+                  Edit
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </section>
+
+      {/* 3. FOCUS SPRINTS (COLLAPSIBLE BAR · REMEMBERED STATE) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        {focusSprintsOpen ? (
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <h2 className="text-base font-bold text-[var(--text)]">Focus Sprints</h2>
+                <div className="text-xs text-[var(--muted)]">
+                  {activeLevel >= 14 ? '15m Bell & 45m Boss active' : 'Unlockable sprint timers'}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  triggerHaptic(8);
+                  onToggleFocusSprints();
+                }}
+                aria-expanded={true}
+                className="inline-flex min-h-[40px] shrink-0 items-center gap-1 rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--muted)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--text)]"
+              >
+                Close
+                <ChevronDown className="h-3.5 w-3.5 rotate-180 transition-transform" />
+              </button>
+            </div>
+            <FocusTimers
+              activeLevel={activeLevel}
+              totalXp={effectiveXp}
+              focusBlocksToday={today.focusBlocks || 0}
+              bossBattleDone={today.bossBattleDone}
+              bossTaskName={today.bossTaskName}
+              onCompleteFocusSprint={onLogFocusBlock}
+              onUpdateBossTask={onUpdateBossTask}
+              onDefeatBossBattle={onDefeatBossBattle}
+            />
+          </>
+        ) : (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.985 }}
+            onClick={() => {
+              triggerHaptic(8);
+              onToggleFocusSprints();
+            }}
+            aria-expanded={false}
+            className="momentum-surface flex min-h-[58px] w-full items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
+          >
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-[var(--text)]">Focus Sprints</div>
+              <div className="font-mono-num text-xs text-[var(--muted)]">
+                {focusAction?.uses ?? 0}/{ACTION_CAPS.FOCUS_BLOCKS} blocks ·{' '}
+                {activeLevel >= 14
+                  ? today.bossBattleDone
+                    ? 'Boss defeated'
+                    : '15m & 45m Boss ready'
+                  : '15m Sprint timer'}
+              </div>
+            </div>
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-[var(--accent)]">
+              Open
+              <ChevronDown className="h-4 w-4" />
+            </span>
+          </motion.button>
+        )}
+      </section>
+
+      {/* 4. ENERGY & FITNESS (COLLAPSIBLE · PIES-ONLY WHEN CLOSED, FULL KEYS WHEN OPEN) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              triggerHaptic(8);
+              onToggleEnergyFitness();
+            }}
+            aria-expanded={energyFitnessOpen}
+            className="group flex min-h-[44px] flex-1 flex-col justify-center rounded-xl py-0.5 text-left transition-opacity active:opacity-80"
+          >
+            <div className="flex items-center gap-1.5">
+              <h2 className="text-base font-bold text-[var(--text)]">Energy & Fitness</h2>
+              <ChevronDown
+                className={`h-4 w-4 text-[var(--muted)] transition-transform duration-200 group-hover:text-[var(--text)] ${
+                  energyFitnessOpen ? 'rotate-180' : ''
+                }`}
+              />
+            </div>
+            {energyFitnessOpen && (
+              <div className="font-mono-num text-xs text-[var(--muted)]">
+                {activeLevel >= 15
+                  ? `Active Calorie XP · +${calAction?.xpEarned ?? 0}/40 XP (0.04 XP/kcal)`
+                  : `Active Calorie XP (+40/day) unlocks at Level 15`}
+              </div>
+            )}
+          </button>
+
+          {energyFitnessOpen && (
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={onSyncGarmin}
+                disabled={garminSyncing}
+                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-60"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${garminSyncing ? 'animate-spin text-[var(--accent)]' : ''}`} />
+                Garmin Sync
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenHealthModal('Edit Calories, km & kg')}
+                className="inline-flex min-h-[40px] items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+              >
+                Edit All
+              </button>
+            </div>
+          )}
+        </div>
+
+        {energyFitnessOpen && garminStatus && (
+          <p
+            className="text-xs font-medium"
+            style={{ color: garminStatus.error ? 'var(--rose)' : 'var(--accent-2)' }}
+          >
+            {garminStatus.msg}
+          </p>
+        )}
+
+        {/* The 2 Pies — Always visible; tapping while closed expands the full section */}
+        <div className="grid grid-cols-2 gap-3">
+          <button
+            type="button"
+            onClick={() => {
+              if (!energyFitnessOpen) {
+                triggerHaptic(8);
+                onToggleEnergyFitness();
+              } else {
+                onOpenHealthModal('Log Active Burn');
+              }
+            }}
+            className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+          >
+            <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
+              <circle cx="50" cy="50" r="38" fill="none" stroke="var(--track)" strokeWidth="12" />
+              <circle
+                cx="50"
+                cy="50"
+                r="38"
+                fill="none"
+                stroke="var(--warm)"
+                strokeWidth="12"
+                strokeLinecap="round"
+                strokeDasharray="238.8"
+                strokeDashoffset={(238.8 * (1 - Math.min(1, burnPct / 100))).toFixed(2)}
+                className="transition-[stroke-dashoffset] duration-700 ease-out"
+              />
+            </svg>
+            <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
+              {burnPct}% Active
+            </div>
+            <div className="font-mono-num text-xs text-[var(--muted)]">
+              {today.calBurn.toLocaleString()} / {burnGoal.toLocaleString()} kcal
+            </div>
+          </button>
+
+          {(() => {
+            const calInVal = Number(today.calIn || 0);
+            const totalSpent = Number(today.calTotalBurn || 0);
+            const balanceScale = Math.max(calInVal, totalSpent, inGoal, 1);
+            const outerRatio = Math.min(1, calInVal / balanceScale);
+            const innerRatio = Math.min(1, totalSpent / balanceScale);
+            const netKcal = Math.round(calInVal - totalSpent);
+            const hasTotalSpent = totalSpent > 0;
+            return (
+              <button
+                type="button"
+                onClick={() => {
+                  if (!energyFitnessOpen) {
+                    triggerHaptic(8);
+                    onToggleEnergyFitness();
+                  } else {
+                    onOpenHealthModal('Calories In & Total Spent');
+                  }
+                }}
+                className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+              >
+                <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
+                  {/* Outer Ring: Calories In */}
+                  <circle cx="50" cy="50" r="39" fill="none" stroke="var(--track)" strokeWidth="9.5" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="39"
+                    fill="none"
+                    stroke="var(--accent-2)"
+                    strokeWidth="9.5"
+                    strokeLinecap="round"
+                    strokeDasharray="245.04"
+                    strokeDashoffset={(245.04 * (1 - outerRatio)).toFixed(2)}
+                    className="transition-[stroke-dashoffset] duration-700 ease-out"
+                  />
+                  {/* Inner Ring: Total Calories Spent (BMR + Active) */}
+                  <circle cx="50" cy="50" r="26" fill="none" stroke="var(--track)" strokeWidth="8.5" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="26"
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="8.5"
+                    strokeLinecap="round"
+                    strokeDasharray="163.36"
+                    strokeDashoffset={(163.36 * (1 - innerRatio)).toFixed(2)}
+                    className="transition-[stroke-dashoffset] duration-700 ease-out"
+                  />
+                </svg>
+                {hasTotalSpent ? (
+                  <>
+                    <div
+                      className="font-mono-num mt-2 text-sm font-bold"
+                      style={{ color: netKcal <= 0 ? 'var(--accent-2)' : 'var(--warm)' }}
+                    >
+                      {netKcal > 0
+                        ? `+${netKcal.toLocaleString()} kcal`
+                        : `${netKcal.toLocaleString()} kcal`}{' '}
+                      <span className="text-[11px] font-semibold opacity-85">
+                        {netKcal <= 0 ? 'net' : 'over'}
+                      </span>
+                    </div>
+                    <div className="font-mono-num mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-[var(--muted)]">
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: 'var(--accent-2)' }}
+                        />
+                        {calInVal.toLocaleString()}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: 'var(--accent)' }}
+                        />
+                        {totalSpent.toLocaleString()}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
+                      {inPct}% Cal In
+                    </div>
+                    <div className="font-mono-num text-xs text-[var(--muted)]">
+                      {calInVal.toLocaleString()} / {inGoal.toLocaleString()} kcal
+                    </div>
+                  </>
+                )}
+              </button>
+            );
+          })()}
+        </div>
+
+        <AnimatePresence initial={false}>
+          {energyFitnessOpen && (
+            <motion.div
+              key="energy-fitness-expanded"
+              initial={{ opacity: 0, height: 0, y: -6 }}
+              animate={{ opacity: 1, height: 'auto', y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -6 }}
+              transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+              className="space-y-3 overflow-hidden"
+            >
+              <button
+                type="button"
+                onClick={() => onOpenHealthModal('Log Distance & Weight')}
+                className="momentum-surface w-full rounded-2xl p-3.5 text-left transition-colors hover:bg-[var(--surface-hover)]"
+              >
+                <div className="font-mono-num mb-2 flex items-center justify-between text-xs font-semibold">
+                  <span className="text-[var(--text)]">
+                    {today.km.toFixed(1)} km today · {Number(store.goals.kg || 78).toFixed(1)} kg
+                  </span>
+                  <span className="text-[var(--muted)]">
+                    {weeklyKm.toFixed(1)} / {kmGoal} km (7d)
+                  </span>
+                </div>
+                <div className="h-2 overflow-hidden rounded-full bg-[var(--track)]">
+                  <div
+                    className="h-full rounded-full transition-[width] duration-500"
+                    style={{
+                      width: `${Math.min(100, (weeklyKm / kmGoal) * 100)}%`,
+                      background: 'linear-gradient(90deg, #0284c7, var(--accent))',
+                    }}
+                  />
+                </div>
+              </button>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={onQuickAddKm}
+                  className="min-h-[44px] rounded-xl bg-[var(--accent)]/15 px-3.5 text-xs font-bold text-[var(--accent)] transition-transform hover:bg-[var(--accent)]/25 active:scale-95"
+                >
+                  +5 km Run
+                </button>
+                <button
+                  type="button"
+                  onClick={onQuickAddBurn}
+                  className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] transition-transform hover:bg-[var(--surface-hover)] active:scale-95"
+                >
+                  +200 kcal Burn{activeLevel >= 15 ? ' (+8 XP)' : ''}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onOpenHealthModal('Update Body Weight (kg)')}
+                  className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] transition-transform hover:bg-[var(--surface-hover)] active:scale-95"
+                >
+                  Log kg
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </section>
+
+      {/* 4. FINANCE & CAD SPENDING (ZERO-SPEND LVL 1, TRACKER LVL 3, UNDER-BUDGET LVL 45) */}
+      <section className="space-y-3 border-b border-[var(--border)] pb-6">
+        <div className="flex items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-[var(--text)]">
+              <Wallet className="h-4 w-4 text-[var(--warm)]" />
+              Finance & CAD Spending
+            </h2>
+            <div className="font-mono-num text-xs text-[var(--muted)]">
+              {spendStreak}d discipline streak
+              {activeLevel >= 35 ? ` · ${noSpendWeekends} No-Spend Weekends` : ''}
+            </div>
+          </div>
+          {activeLevel >= 3 && (
+            <button
+              type="button"
+              onClick={() => {
+                triggerHaptic(8);
+                setSpendGraphOpen((o) => !o);
+              }}
+              className="inline-flex min-h-[40px] items-center gap-1 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
+            >
+              7d Graph
+              <ChevronDown
+                className={`h-3.5 w-3.5 transition-transform ${spendGraphOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+          )}
+        </div>
+
+        {/* Level 3 Gated Spending Tracker & Graph */}
+        {activeLevel >= 3 ? (
+          <div className="space-y-3">
+            <div className="momentum-surface rounded-2xl p-3.5">
+              <div className="font-mono-num mb-2 flex items-center justify-between text-xs">
+                <span className="font-semibold text-[var(--text)]">
+                  {today.zeroSpendLocked && today.cad === 0
+                    ? `Zero-Spend locked · $0 / $${cadLimit} CAD`
+                    : `$${today.cad.toFixed(0)} CAD / $${cadLimit} CAD limit`}
+                </span>
+                <span className="text-[var(--muted)]">
+                  {today.zeroSpendLocked && today.cad === 0 ? 'Spendless' : `${spendPct}%`}
+                </span>
+              </div>
+              <div className="h-2 overflow-hidden rounded-full bg-[var(--track)]">
+                <div
+                  className="h-full rounded-full transition-[width] duration-500"
+                  style={{
+                    width: `${
+                      today.zeroSpendLocked && today.cad === 0
+                        ? 100
+                        : Math.min(100, spendPct)
+                    }%`,
+                    background:
+                      today.zeroSpendLocked && today.cad === 0
+                        ? 'linear-gradient(90deg, #10b981, var(--accent-2))'
+                        : today.cad > cadLimit
+                        ? 'linear-gradient(90deg, #e11d48, var(--rose))'
+                        : 'linear-gradient(90deg, #f59e0b, #fde68a)',
+                  }}
+                />
+              </div>
+            </div>
+
+            <AnimatePresence initial={false}>
+              {spendGraphOpen && (
+                <motion.div
+                  key="spend-graph"
+                  initial={{ opacity: 0, height: 0, y: -6 }}
+                  animate={{ opacity: 1, height: 'auto', y: 0 }}
+                  exit={{ opacity: 0, height: 0, y: -6 }}
+                  transition={{ type: 'spring', stiffness: 360, damping: 32 }}
+                  className="overflow-hidden"
+                >
+                  <div className="momentum-surface rounded-2xl p-3.5">
+                    <svg className="block h-[132px] w-full overflow-visible" viewBox="0 0 360 132">
+                      <defs>
+                        <linearGradient id="cadSpendGrad" x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor="#fbbf24" stopOpacity="0.32" />
+                          <stop offset="100%" stopColor="#fbbf24" stopOpacity="0" />
+                        </linearGradient>
+                      </defs>
+                      <motion.path
+                        d={spendChart.area}
+                        fill="url(#cadSpendGrad)"
+                        initial={{ opacity: 0 }}
+                        animate={{ opacity: 1 }}
+                        transition={{ duration: 0.4 }}
+                      />
+                      <motion.path
+                        d={spendChart.line}
+                        fill="none"
+                        stroke="var(--warm)"
+                        strokeWidth="2.8"
+                        strokeLinecap="round"
+                        initial={{ pathLength: 0 }}
+                        animate={{ pathLength: 1 }}
+                        transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+                      />
+                      {spendChart.coords.map((c, idx) => (
+                        <motion.circle
+                          key={idx}
+                          cx={c.x}
+                          cy={c.y}
+                          r="3.8"
+                          fill="var(--warm)"
+                          initial={{ scale: 0, opacity: 0 }}
+                          animate={{ scale: 1, opacity: 1 }}
+                          transition={{ delay: 0.1 + idx * 0.04, type: 'spring', stiffness: 450, damping: 24 }}
+                        />
+                      ))}
+                    </svg>
+                    <div className="font-mono-num mt-1 text-xs text-[var(--muted)]">
+                      Last 7 days total: ${spendChart.sum7.toFixed(0)} CAD (Avg $
+                      {(spendChart.sum7 / 7).toFixed(0)}/day)
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </div>
+        ) : (
+          <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+            <div className="text-xs text-[var(--muted)]">
+              <strong className="text-[var(--text)]">CAD Spending Tracker & 7d Graph</strong>{' '}
+              unlocks at Level 3 ({Math.max(0, xpForLevel(3) - effectiveXp).toLocaleString()} XP
+              away). Zero-Spend Bonus is active below.
+            </div>
+            <Lock className="h-4 w-4 shrink-0 text-[var(--muted)]" />
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Zero-Spend Bonus — Active at Level 1 */}
+          <button
+            type="button"
+            onClick={onClaimZeroSpend}
+            className={`min-h-[44px] rounded-xl px-4 text-xs font-bold transition-transform active:scale-95 ${
+              today.zeroSpendLocked && today.cad === 0
+                ? 'bg-emerald-500/20 text-[var(--accent-2)]'
+                : 'bg-amber-500/18 text-[var(--warm)] hover:bg-amber-500/25'
+            }`}
+          >
+            {today.zeroSpendLocked && today.cad === 0
+              ? 'Zero-Spend Claimed (+65 XP)'
+              : 'Zero-Spend Day (+65 XP)'}
+          </button>
+
+          {/* Under-Budget Bonus — Unlocks at Level 45 */}
+          {activeLevel >= 45 ? (
+            <button
+              type="button"
+              onClick={onClaimUnderBudget}
+              disabled={!isWithinBudget}
+              className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3.5 text-xs font-bold transition-transform active:scale-95 disabled:opacity-40 ${
+                today.underBudgetClaimed && isWithinBudget
+                  ? 'bg-emerald-500/20 text-[var(--accent-2)]'
+                  : 'bg-[var(--surface-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
+              }`}
+            >
+              <ShieldCheck className="h-3.5 w-3.5" />
+              {today.underBudgetClaimed && isWithinBudget
+                ? 'Under-Budget (+30 XP)'
+                : 'Under-Budget (+30 XP)'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={onOpenRoadmap}
+              className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-medium text-[var(--muted)]"
+            >
+              <Lock className="h-3.5 w-3.5" />
+              Under-Budget (+30 XP · Lvl 45)
+            </button>
+          )}
+
+          {activeLevel >= 3 && (
+            <>
+              <button
+                type="button"
+                onClick={(e) => onAddSpend(5, e)}
+                className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
+              >
+                +$5
+              </button>
+              <button
+                type="button"
+                onClick={(e) => onAddSpend(15, e)}
+                className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
+              >
+                +$15
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowCustomCad((s) => !s)}
+                className="inline-flex min-h-[44px] items-center gap-1 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)]"
+              >
+                <Plus className="h-3.5 w-3.5" /> CAD
+              </button>
+            </>
+          )}
+        </div>
+
+        <AnimatePresence initial={false}>
+          {showCustomCad && activeLevel >= 3 && (
+            <motion.form
+              key="custom-cad-form"
+              initial={{ opacity: 0, height: 0, y: -4 }}
+              animate={{ opacity: 1, height: 'auto', y: 0 }}
+              exit={{ opacity: 0, height: 0, y: -4 }}
+              transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+              className="flex items-center gap-2 overflow-hidden"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const val = parseFloat(customCadInput);
+                if (!isNaN(val) && val > 0) {
+                  onAddSpend(val);
+                  setCustomCadInput('');
+                  setShowCustomCad(false);
+                }
+              }}
+            >
+              <input
+                type="number"
+                step="0.01"
+                min="0.01"
+                value={customCadInput}
+                onChange={(e) => setCustomCadInput(e.target.value)}
+                placeholder="Amount in CAD (e.g. 12.50)"
+                className="momentum-input !py-2.5"
+              />
+              <motion.button
+                type="submit"
+                whileTap={{ scale: 0.94 }}
+                className="min-h-[44px] shrink-0 rounded-xl bg-[var(--warm)] px-4 text-xs font-bold text-[#05111f]"
+              >
+                Add
+              </motion.button>
+            </motion.form>
+          )}
+        </AnimatePresence>
+      </section>
+
       {/* 6. LEVEL 33 GRATITUDE LOOT DROP */}
       {activeLevel >= 33 ? (
         <section className="space-y-3 border-b border-[var(--border)] pb-6">
@@ -1384,8 +1522,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </section>
       ) : null}
 
-      {/* 7. UNLOCKED DAILY WIDGETS: LVL 5 HEATMAP, LVL 8 SIDE-QUEST, LVL 28 CHAIN */}
-      {(activeLevel >= 5 || activeLevel >= 8 || activeLevel >= 28) && (
+      {/* 7. UNLOCKED DAILY WIDGETS: LVL 5 HEATMAP, LVL 28 CHAIN */}
+      {(activeLevel >= 5 || activeLevel >= 28) && (
         <section className="space-y-4">
           {/* Level 5: Weekly Habit Heatmap */}
           {activeLevel >= 5 && (
@@ -1422,43 +1560,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   </React.Fragment>
                 ))}
               </div>
-            </div>
-          )}
-
-          {/* Level 8: Mystery Daily Side-Quest (+15 XP Mindfulness · 60-quest non-repeating cycle) */}
-          {activeLevel >= 8 && (
-            <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl p-4">
-              <div className="min-w-0">
-                <div className="font-mono-num flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium text-[var(--muted)]">
-                  <span>Lvl 8 · Daily Side-Quest</span>
-                  <span aria-hidden="true">·</span>
-                  <span style={{ color: PILLAR_META[dailySideQuest.quest.category].color }}>
-                    {dailySideQuest.quest.categoryLabel}
-                  </span>
-                  <span aria-hidden="true">·</span>
-                  <span>
-                    {dailySideQuest.positionInCycle}/{SIDE_QUEST_COUNT}
-                  </span>
-                </div>
-                <div className="mt-1 text-sm font-bold text-[var(--text)]">
-                  {dailySideQuest.quest.text}
-                </div>
-                <div className="font-mono-num mt-0.5 text-xs text-[var(--muted)]">
-                  Mindfulness · {today.sideQuestDone ? '15/15 XP earned' : '+15 XP bonus'}
-                </div>
-              </div>
-              <motion.button
-                type="button"
-                whileTap={{ scale: 0.94 }}
-                onClick={(e) => onToggleSideQuest(e)}
-                className={`min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition-colors ${
-                  today.sideQuestDone
-                    ? 'bg-[var(--accent-2)] text-[#05111f]'
-                    : 'bg-[var(--surface-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
-                }`}
-              >
-                {today.sideQuestDone ? 'Done ✓' : '+15 XP'}
-              </motion.button>
             </div>
           )}
 

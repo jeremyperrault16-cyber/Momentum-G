@@ -137,6 +137,8 @@ export function createDefaultStore(): MomentumStore {
       cycle: 0,
     },
     soundEnabled: true,
+    focusSprintsOpen: true,
+    energyFitnessOpen: true,
   };
 }
 
@@ -221,6 +223,10 @@ export function loadStore(): MomentumStore {
             : 0,
       },
       soundEnabled: typeof raw.soundEnabled === 'boolean' ? raw.soundEnabled : true,
+      focusSprintsOpen:
+        typeof raw.focusSprintsOpen === 'boolean' ? raw.focusSprintsOpen : true,
+      energyFitnessOpen:
+        typeof raw.energyFitnessOpen === 'boolean' ? raw.energyFitnessOpen : true,
     };
   } catch {
     return createDefaultStore();

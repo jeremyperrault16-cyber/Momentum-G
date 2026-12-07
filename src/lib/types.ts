@@ -118,6 +118,8 @@ export interface MomentumStore {
   simulatorLevel: number | null;
   sideQuestDeck: SideQuestDeckState;
   soundEnabled: boolean;
+  focusSprintsOpen: boolean;
+  energyFitnessOpen: boolean;
 }
 
 export interface ActionProgress {

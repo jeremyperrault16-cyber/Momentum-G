@@ -139,6 +139,14 @@ function prefersReducedMotion(): boolean {
   );
 }
 
+type ModalKind = 'health' | 'detail' | 'reset' | 'wrapped' | 'levelup';
+
+interface MomentumHistoryState {
+  momentumApp: true;
+  view: AppView;
+  modal: ModalKind | null;
+}
+
 export default function App() {
   const [store, setStore] = useState<MomentumStore>(() => loadStore());
   const [currentKey, setCurrentKey] = useState<string>(() => todayKey());
@@ -186,6 +194,105 @@ export default function App() {
   const undoStackRef = useRef<UndoSnapshot[]>(undoStack);
   undoStackRef.current = undoStack;
   const lastDarkThemeRef = useRef<ThemeMode>(store.theme === 'light' ? 'dark' : store.theme);
+  const viewRef = useRef<AppView>(view);
+  viewRef.current = view;
+  const hasOpenModalRef = useRef<boolean>(false);
+  hasOpenModalRef.current =
+    healthModal.open ||
+    detailDateKey !== null ||
+    resetModalOpen ||
+    wrappedModalOpen ||
+    levelUpState.level !== null;
+  const ignoringPopRef = useRef<boolean>(false);
+
+  const closeAllModalsOnly = useCallback(() => {
+    setHealthModal((m) => (m.open ? { ...m, open: false } : m));
+    setDetailDateKey(null);
+    setResetModalOpen(false);
+    setWrappedModalOpen(false);
+    setLevelUpState((s) => (s.level !== null ? { level: null, items: [] } : s));
+  }, []);
+
+  const pushModalHistory = useCallback((modal: ModalKind) => {
+    try {
+      const state: MomentumHistoryState = {
+        momentumApp: true,
+        view: viewRef.current,
+        modal,
+      };
+      window.history.pushState(state, '', `#${viewRef.current}`);
+    } catch {
+      // ignore in restricted history environments
+    }
+  }, []);
+
+  const popModalHistoryIfPresent = useCallback(() => {
+    try {
+      const st = window.history.state as MomentumHistoryState | null;
+      if (st?.momentumApp && st.modal) {
+        ignoringPopRef.current = true;
+        window.history.back();
+      }
+    } catch {
+      // ignore
+    }
+  }, []);
+
+  // Anchor Today as the home page in browser history and unwind visited tabs / modals on Android Back
+  useEffect(() => {
+    try {
+      const homeState: MomentumHistoryState = {
+        momentumApp: true,
+        view: 'today',
+        modal: null,
+      };
+      window.history.replaceState(homeState, '', '#today');
+    } catch {
+      // ignore
+    }
+
+    const onPopState = (event: PopStateEvent) => {
+      if (ignoringPopRef.current) {
+        ignoringPopRef.current = false;
+        return;
+      }
+
+      const st = event.state as MomentumHistoryState | null;
+
+      // Close any open modal first before navigating tabs
+      if (hasOpenModalRef.current && (!st || !st.modal)) {
+        closeAllModalsOnly();
+        return;
+      }
+
+      if (st?.momentumApp && st.view) {
+        if (st.view !== viewRef.current) {
+          setViewDirection(VIEW_INDEX[st.view] >= VIEW_INDEX[viewRef.current] ? 1 : -1);
+          setView(st.view);
+        }
+        return;
+      }
+
+      // Safety fallback: ensure Today is always the final home screen before exiting
+      if (viewRef.current !== 'today') {
+        setViewDirection(-1);
+        setView('today');
+        try {
+          const homeState: MomentumHistoryState = {
+            momentumApp: true,
+            view: 'today',
+            modal: null,
+          };
+          window.history.replaceState(homeState, '', '#today');
+        } catch {
+          // ignore
+        }
+      }
+    };
+
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [closeAllModalsOnly]);
 
   // Automatically roll over to the new calendar day at local midnight or on app return
   useEffect(() => {
@@ -220,14 +327,21 @@ export default function App() {
     };
   }, [currentKey]);
 
-  const navigateTo = useCallback(
-    (next: AppView) => {
-      if (next === view) return;
-      setViewDirection(VIEW_INDEX[next] >= VIEW_INDEX[view] ? 1 : -1);
-      setView(next);
-    },
-    [view]
-  );
+  const navigateTo = useCallback((next: AppView) => {
+    if (next === viewRef.current) return;
+    setViewDirection(VIEW_INDEX[next] >= VIEW_INDEX[viewRef.current] ? 1 : -1);
+    setView(next);
+    try {
+      const nextState: MomentumHistoryState = {
+        momentumApp: true,
+        view: next,
+        modal: null,
+      };
+      window.history.pushState(nextState, '', `#${next}`);
+    } catch {
+      // ignore
+    }
+  }, []);
 
   const spawnPop = useCallback(
     (
@@ -457,10 +571,11 @@ export default function App() {
         spawnRipple('warm', undefined, true);
         spawnBurst(32, undefined, 'warm', true);
       }
+      pushModalHistory('levelup');
       setLevelUpState({ level: realLevel, items: newlyUnlocked });
     }
     prevRealLevelRef.current = realLevel;
-  }, [realLevel, spawnBurst, spawnRipple]);
+  }, [pushModalHistory, realLevel, spawnBurst, spawnRipple]);
 
   const today: DayRecord = useMemo(
     () => store.days[currentKey] || createEmptyDay(),
@@ -984,7 +1099,7 @@ export default function App() {
                 </span>
               ) : (
                 <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
-                  1.6
+                  1.7.1
                 </span>
               )}
             </motion.button>
@@ -1149,6 +1264,14 @@ export default function App() {
                     }}
                     garminSyncing={garminSyncing}
                     garminStatus={garminStatus}
+                    focusSprintsOpen={store.focusSprintsOpen}
+                    energyFitnessOpen={store.energyFitnessOpen}
+                    onToggleFocusSprints={() =>
+                      setStore((p) => ({ ...p, focusSprintsOpen: !p.focusSprintsOpen }))
+                    }
+                    onToggleEnergyFitness={() =>
+                      setStore((p) => ({ ...p, energyFitnessOpen: !p.energyFitnessOpen }))
+                    }
                     onLogPushupSet={handleLogPushupSet}
                     onLogFocusBlock={handleLogFocusBlock}
                     onDefeatBossBattle={handleDefeatBossBattle}
@@ -1160,7 +1283,10 @@ export default function App() {
                     onClaimZeroSpend={handleClaimZeroSpend}
                     onClaimUnderBudget={handleClaimUnderBudget}
                     onAddSpend={handleAddSpend}
-                    onOpenHealthModal={(title) => setHealthModal({ open: true, title })}
+                    onOpenHealthModal={(title) => {
+                      pushModalHistory('health');
+                      setHealthModal({ open: true, title });
+                    }}
                     onQuickAddKm={(e) => {
                       updateToday(
                         (d) => {
@@ -1298,7 +1424,10 @@ export default function App() {
                     effectiveXp={effectiveXp}
                     aggregates={aggregates}
                     onSwitchView={navigateTo}
-                    onOpenWrappedModal={() => setWrappedModalOpen(true)}
+                    onOpenWrappedModal={() => {
+                      pushModalHistory('wrapped');
+                      setWrappedModalOpen(true);
+                    }}
                   />
                 )}
 
@@ -1318,7 +1447,10 @@ export default function App() {
                     activeLevel={effectiveLevel}
                     effectiveXp={effectiveXp}
                     aggregates={aggregates}
-                    onOpenDayDetail={(k) => setDetailDateKey(k)}
+                    onOpenDayDetail={(k) => {
+                      pushModalHistory('detail');
+                      setDetailDateKey(k);
+                    }}
                   />
                 )}
 
@@ -1355,7 +1487,10 @@ export default function App() {
                       showToast('Garmin key saved');
                     }}
                     onSyncGarmin={handleSyncGarmin}
-                    onOpenResetModal={() => setResetModalOpen(true)}
+                    onOpenResetModal={() => {
+                      pushModalHistory('reset');
+                      setResetModalOpen(true);
+                    }}
                     onToast={showToast}
                   />
                 )}
@@ -1416,7 +1551,10 @@ export default function App() {
           initialIn={today.calIn}
           initialKm={today.km}
           initialKg={store.goals.kg}
-          onClose={() => setHealthModal((m) => ({ ...m, open: false }))}
+          onClose={() => {
+            setHealthModal((m) => ({ ...m, open: false }));
+            popModalHistoryIfPresent();
+          }}
           onSave={({ burn, totalBurn, calIn, km, kg }) => {
             const key = todayKey();
             if (key !== currentKey) {
@@ -1479,6 +1617,7 @@ export default function App() {
               showToast('Fitness metrics saved', true);
             }
             setHealthModal((m) => ({ ...m, open: false }));
+            popModalHistoryIfPresent();
           }}
         />
 
@@ -1486,12 +1625,18 @@ export default function App() {
           dateKey={detailDateKey}
           day={detailDay}
           xp={detailXp}
-          onClose={() => setDetailDateKey(null)}
+          onClose={() => {
+            setDetailDateKey(null);
+            popModalHistoryIfPresent();
+          }}
         />
 
         <ResetModal
           open={resetModalOpen}
-          onClose={() => setResetModalOpen(false)}
+          onClose={() => {
+            setResetModalOpen(false);
+            popModalHistoryIfPresent();
+          }}
           onConfirm={() => {
             setStore((p) => ({
               ...p,
@@ -1502,7 +1647,18 @@ export default function App() {
             setUndoStack([]);
             prevRealLevelRef.current = 1;
             setResetModalOpen(false);
-            navigateTo('today');
+            setViewDirection(-1);
+            setView('today');
+            try {
+              const homeState: MomentumHistoryState = {
+                momentumApp: true,
+                view: 'today',
+                modal: null,
+              };
+              window.history.replaceState(homeState, '', '#today');
+            } catch {
+              // ignore
+            }
             showToast('Reset to Level 1');
           }}
         />
@@ -1510,7 +1666,10 @@ export default function App() {
         <LevelUpModal
           level={levelUpState.level}
           unlockedItems={levelUpState.items}
-          onClose={() => setLevelUpState({ level: null, items: [] })}
+          onClose={() => {
+            setLevelUpState({ level: null, items: [] });
+            popModalHistoryIfPresent();
+          }}
         />
 
         <AnnualWrappedModal
@@ -1518,7 +1677,10 @@ export default function App() {
           aggregates={aggregates}
           effectiveLevel={effectiveLevel}
           effectiveXp={effectiveXp}
-          onClose={() => setWrappedModalOpen(false)}
+          onClose={() => {
+            setWrappedModalOpen(false);
+            popModalHistoryIfPresent();
+          }}
         />
       </div>
     </MotionConfig>
