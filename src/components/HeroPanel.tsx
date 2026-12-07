@@ -22,6 +22,7 @@ interface HeroPanelProps {
   isSimulating: boolean;
   realLevel: number;
   pulseTick: number;
+  boostedPillar: { pillar: Pillar; tick: number } | null;
   activeTheme: ThemeMode;
   todayActiveCalBurn: number;
   onOpenRoadmap: () => void;
@@ -66,6 +67,7 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
   isSimulating,
   realLevel,
   pulseTick,
+  boostedPillar,
   activeTheme,
   todayActiveCalBurn,
   onOpenRoadmap,
@@ -118,12 +120,27 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
       {/* Main XP Ring */}
       <div className="flex flex-col items-center">
         <motion.div
+          data-hero-ring="true"
           key={`ring-${pulseTick}`}
           initial={pulseTick > 0 ? { scale: 1 } : false}
-          animate={pulseTick > 0 ? { scale: [1, 1.045, 1] } : { scale: 1 }}
-          transition={{ duration: 0.38, ease: [0.34, 1.56, 0.64, 1] }}
+          animate={pulseTick > 0 ? { scale: [1, 1.075, 0.985, 1] } : { scale: 1 }}
+          transition={{ duration: 0.44, ease: [0.34, 1.56, 0.64, 1] }}
           className="relative grid h-[200px] w-[200px] place-items-center"
         >
+          {pulseTick > 0 && (
+            <motion.div
+              key={`flare-${pulseTick}`}
+              aria-hidden="true"
+              initial={{ opacity: 0.85, scale: 0.82 }}
+              animate={{ opacity: 0, scale: 1.32 }}
+              transition={{ duration: 0.56, ease: [0.16, 1, 0.3, 1] }}
+              className="pointer-events-none absolute inset-1 rounded-full border-2"
+              style={{
+                borderColor: customRing ? customRing.stops[1] : 'var(--accent-2)',
+                boxShadow: `0 0 28px ${customRing ? customRing.stops[1] : 'var(--accent-2)'}`,
+              }}
+            />
+          )}
           <div
             aria-hidden="true"
             className="animate-ring-breathe pointer-events-none absolute inset-4 rounded-full"
@@ -356,24 +373,42 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
                 100,
                 Math.round((info.earnedXp / Math.max(1, info.activeMaxXp)) * 100)
               );
+              const isBoosted = boostedPillar?.pillar === p;
               return (
                 <div key={p} className="space-y-1">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="font-medium text-[var(--text)]">{info.label}</span>
-                    <span className="font-mono-num text-[var(--muted)]">
+                    <motion.span
+                      key={isBoosted ? `${p}-${boostedPillar.tick}` : p}
+                      initial={isBoosted ? { scale: 1.25 } : false}
+                      animate={{ scale: 1 }}
+                      transition={{ type: 'spring', stiffness: 460, damping: 20 }}
+                      className="font-mono-num"
+                      style={{ color: isBoosted ? PILLAR_META[p].color : 'var(--muted)' }}
+                    >
                       {info.earnedXp}/{info.activeMaxXp}
-                    </span>
+                    </motion.span>
                   </div>
-                  <div className="h-1.5 overflow-hidden rounded-full bg-[var(--track)]">
+                  <div className="relative h-1.5 overflow-hidden rounded-full bg-[var(--track)]">
                     <motion.div
-                      className="h-full rounded-full"
+                      className="relative h-full overflow-hidden rounded-full"
                       initial={false}
                       animate={{ width: `${pct}%` }}
-                      transition={{ type: 'spring', stiffness: 180, damping: 24 }}
+                      transition={{ type: 'spring', stiffness: 180, damping: 22 }}
                       style={{
                         backgroundColor: PILLAR_META[p].color,
+                        boxShadow: isBoosted
+                          ? `0 0 12px ${PILLAR_META[p].color}`
+                          : undefined,
                       }}
-                    />
+                    >
+                      {isBoosted && (
+                        <span
+                          key={`shimmer-${boostedPillar.tick}`}
+                          className="animate-pillar-shimmer pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-gradient-to-r from-transparent via-white/85 to-transparent"
+                        />
+                      )}
+                    </motion.div>
                   </div>
                   {p === 'fitness' && todayActiveCalBurn > 0 && (
                     <div className="font-mono-num truncate text-[10px] text-[var(--muted)]">

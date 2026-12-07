@@ -32,21 +32,29 @@ import {
   MOODS,
   MORNING_QUOTES,
   dateOffset,
-  todayKey,
   triggerHaptic,
 } from '../lib/storage';
-import { getDailyLootPrompt, getDailySideQuest } from '../lib/roadmapData';
+import {
+  SIDE_QUEST_COUNT,
+  getDailyLootPrompt,
+  type SideQuestItem,
+} from '../lib/roadmapData';
 import { FocusTimers } from './FocusTimers';
 
 interface TodayViewProps {
   store: MomentumStore;
   today: DayRecord;
+  todayDateStr: string;
   todayBreakdown: DayXpBreakdown;
   activeLevel: number;
   effectiveXp: number;
   weeklyKm: number;
   spendStreak: number;
   noSpendWeekends: number;
+  dailySideQuest: {
+    quest: SideQuestItem;
+    positionInCycle: number;
+  };
   garminSyncing: boolean;
   garminStatus: { msg: string; error: boolean } | null;
   onLogPushupSet: (e?: React.MouseEvent) => void;
@@ -86,12 +94,14 @@ function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
 export const TodayView: React.FC<TodayViewProps> = ({
   store,
   today,
+  todayDateStr,
   todayBreakdown,
   activeLevel,
   effectiveXp,
   weeklyKm,
   spendStreak,
   noSpendWeekends,
+  dailySideQuest,
   garminSyncing,
   garminStatus,
   onLogPushupSet,
@@ -122,8 +132,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [customLabelDraft, setCustomLabelDraft] = useState(store.customAction.label);
   const [customXpDraft, setCustomXpDraft] = useState(String(store.customAction.xp));
 
-  const todayDateStr = todayKey();
-  const sideQuest = useMemo(() => getDailySideQuest(todayDateStr), [todayDateStr]);
   const lootPrompt = useMemo(() => getDailyLootPrompt(todayDateStr), [todayDateStr]);
 
   // 7-day heatmap data (Level 5)
@@ -150,7 +158,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       });
     }
     return rows;
-  }, [store.days, activeLevel, store.goals.cad, store.customAction.xp]);
+  }, [store.days, activeLevel, store.goals.cad, store.customAction.xp, todayDateStr]);
 
   // 7-day CAD graph (Level 3)
   const spendChart = useMemo(() => {
@@ -202,7 +210,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
     [0, 1, 2, 3, 4].map((i) => today.plans[i]?.text || '')
   );
 
-  const handleSaveMorning = () => {
+  const handleSaveMorning = (e?: React.MouseEvent) => {
     const first = !today.morningDone;
     const wasAll4 = hasAllFourCheckins(today);
     const quote = MORNING_QUOTES[Math.floor(Math.random() * MORNING_QUOTES.length)];
@@ -227,7 +235,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
           today.freeJournal.trim()
           ? 'Morning saved · +15 XP + 15 XP All-4 Bonus!'
           : 'Morning logged · +15 XP'
-        : 'Morning updated'
+        : 'Morning updated',
+      e
     );
   };
 
@@ -247,8 +256,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <motion.button
             type="button"
             whileHover={{ y: -1.5 }}
-            whileTap={{ scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
             onClick={(e) => onLogPushupSet(e)}
             className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
           >
@@ -281,8 +290,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
           <motion.button
             type="button"
             whileHover={{ y: -1.5 }}
-            whileTap={{ scale: 0.97 }}
-            transition={{ type: 'spring', stiffness: 460, damping: 28 }}
+            whileTap={{ scale: 0.94 }}
+            transition={{ type: 'spring', stiffness: 520, damping: 24 }}
             onClick={(e) => onLogFocusBlock(e)}
             className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
           >
@@ -817,14 +826,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
             <>
               <button
                 type="button"
-                onClick={() => onAddSpend(5)}
+                onClick={(e) => onAddSpend(5, e)}
                 className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
               >
                 +$5
               </button>
               <button
                 type="button"
-                onClick={() => onAddSpend(15)}
+                onClick={(e) => onAddSpend(15, e)}
                 className="min-h-[44px] rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3.5 text-xs font-bold text-[var(--text)] hover:bg-[var(--surface-hover)] active:scale-95"
               >
                 +$15
@@ -1060,13 +1069,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
               ))}
             </div>
 
-            <button
+            <motion.button
               type="button"
-              onClick={handleSaveMorning}
-              className="min-h-[48px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f] transition-transform active:scale-[0.98]"
+              whileTap={{ scale: 0.96 }}
+              onClick={(e) => handleSaveMorning(e)}
+              className="min-h-[48px] w-full rounded-xl bg-gradient-to-r from-[var(--accent)] to-[var(--accent-2)] text-sm font-bold text-[#05111f]"
             >
               Save Morning (+15 XP)
-            </button>
+            </motion.button>
 
             {morningQuote && (
               <div className="rounded-xl bg-[var(--purple)]/15 border border-[var(--purple)]/25 px-4 py-3 text-xs text-[var(--text)]">
@@ -1361,14 +1371,15 @@ export const TodayView: React.FC<TodayViewProps> = ({
               placeholder="Write a quick reflection to unlock today's loot chest..."
               className="momentum-input"
             />
-            <button
+            <motion.button
               type="button"
-              onClick={() => onClaimGratitudeLoot(lootDraft)}
+              whileTap={{ scale: 0.96 }}
+              onClick={(e) => onClaimGratitudeLoot(lootDraft, e)}
               disabled={today.gratitudeLootDone}
               className="min-h-[44px] w-full rounded-xl bg-[var(--accent)]/20 text-xs font-bold text-[var(--accent)] transition-colors hover:bg-[var(--accent)]/30 disabled:opacity-50"
             >
               {today.gratitudeLootDone ? 'Loot Chest Claimed (+25 XP)' : 'Open Gratitude Chest (+25 XP)'}
-            </button>
+            </motion.button>
           </div>
         </section>
       ) : null}
@@ -1414,29 +1425,40 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </div>
           )}
 
-          {/* Level 8: Mystery Daily Side-Quest */}
+          {/* Level 8: Mystery Daily Side-Quest (+15 XP Mindfulness · 60-quest non-repeating cycle) */}
           {activeLevel >= 8 && (
             <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl p-4">
               <div className="min-w-0">
-                <div className="text-xs font-medium text-[var(--muted)]">
-                  Lvl 8 · Mystery Daily Side-Quest
+                <div className="font-mono-num flex flex-wrap items-center gap-x-1.5 text-[11px] font-medium text-[var(--muted)]">
+                  <span>Lvl 8 · Daily Side-Quest</span>
+                  <span aria-hidden="true">·</span>
+                  <span style={{ color: PILLAR_META[dailySideQuest.quest.category].color }}>
+                    {dailySideQuest.quest.categoryLabel}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {dailySideQuest.positionInCycle}/{SIDE_QUEST_COUNT}
+                  </span>
                 </div>
-                <div className="mt-0.5 text-sm font-bold text-[var(--text)]">
-                  {sideQuest.title}
+                <div className="mt-1 text-sm font-bold text-[var(--text)]">
+                  {dailySideQuest.quest.text}
                 </div>
-                <p className="mt-0.5 text-xs text-[var(--muted)]">{sideQuest.detail}</p>
+                <div className="font-mono-num mt-0.5 text-xs text-[var(--muted)]">
+                  Mindfulness · {today.sideQuestDone ? '15/15 XP earned' : '+15 XP bonus'}
+                </div>
               </div>
-              <button
+              <motion.button
                 type="button"
-                onClick={onToggleSideQuest}
-                className={`min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition-transform active:scale-95 ${
+                whileTap={{ scale: 0.94 }}
+                onClick={(e) => onToggleSideQuest(e)}
+                className={`min-h-[44px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition-colors ${
                   today.sideQuestDone
                     ? 'bg-[var(--accent-2)] text-[#05111f]'
-                    : 'bg-[var(--surface-strong)] text-[var(--text)]'
+                    : 'bg-[var(--surface-strong)] text-[var(--text)] hover:bg-[var(--surface-hover)]'
                 }`}
               >
-                {today.sideQuestDone ? 'Done ✓' : 'Complete'}
-              </button>
+                {today.sideQuestDone ? 'Done ✓' : '+15 XP'}
+              </motion.button>
             </div>
           )}
 

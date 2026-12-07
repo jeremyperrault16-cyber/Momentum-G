@@ -101,6 +101,12 @@ export interface CustomActionConfig {
   xp: number; // 1..25
 }
 
+export interface SideQuestDeckState {
+  queue: number[];
+  assignments: Record<string, number>;
+  cycle: number;
+}
+
 export interface MomentumStore {
   version: number;
   days: Record<string, DayRecord>;
@@ -110,6 +116,8 @@ export interface MomentumStore {
   theme: ThemeMode;
   customAction: CustomActionConfig;
   simulatorLevel: number | null;
+  sideQuestDeck: SideQuestDeckState;
+  soundEnabled: boolean;
 }
 
 export interface ActionProgress {
@@ -117,6 +125,7 @@ export interface ActionProgress {
     | 'pushups'
     | 'focus15'
     | 'bossBattle'
+    | 'sideQuest'
     | 'zeroSpend'
     | 'checkins'
     | 'calories'

@@ -11,7 +11,7 @@ import type {
 export const MAX_LEVEL = 50;
 export const MAX_XP = 15000;
 export const STARTING_MAX_DAILY_XP = 230;
-export const FULL_MAX_DAILY_XP = 350;
+export const FULL_MAX_DAILY_XP = 365;
 
 export const ACTION_CAPS = {
   PUSHUP_SETS: 5, // 5 x 10 XP = 50 XP
@@ -19,6 +19,7 @@ export const ACTION_CAPS = {
   FOCUS_BLOCKS: 5, // 5 x 10 XP = 50 XP
   FOCUS_XP: 10,
   BOSS_BATTLE_XP: 25, // Lvl 14, cap 1
+  SIDE_QUEST_XP: 15, // Lvl 8, cap 1
   ZERO_SPEND_XP: 65, // Lvl 1, cap 1
   CHECKIN_MORNING_XP: 15,
   CHECKIN_NOON_XP: 10,
@@ -62,9 +63,9 @@ export const PILLAR_META: Record<
   mindfulness: {
     label: 'Mindfulness',
     startingMax: 65,
-    fullMax: 90,
-    unlockLevel: 33,
-    unlockBonus: 25,
+    fullMax: 105,
+    unlockLevel: 8,
+    unlockBonus: 40,
     color: 'var(--accent)',
   },
   focus: {
@@ -135,6 +136,7 @@ export function getLevelProgress(totalXp: number): LevelProgress {
 
 export function getMaxDailyXp(level: number): number {
   let max = STARTING_MAX_DAILY_XP;
+  if (level >= 8) max += ACTION_CAPS.SIDE_QUEST_XP; // +15
   if (level >= 14) max += ACTION_CAPS.BOSS_BATTLE_XP; // +25
   if (level >= 15) max += ACTION_CAPS.CALORIE_MAX_XP; // +40
   if (level >= 33) max += ACTION_CAPS.GRATITUDE_LOOT_XP; // +25
@@ -182,8 +184,8 @@ export function calcDayXPBreakdown(
       pillar: 'mindfulness',
       label: 'Mindfulness',
       earnedXp: 0,
-      activeMaxXp: 65 + (activeLevel >= 33 ? 25 : 0),
-      fullMaxXp: 90,
+      activeMaxXp: 65 + (activeLevel >= 8 ? 15 : 0) + (activeLevel >= 33 ? 25 : 0),
+      fullMaxXp: 105,
       startingMaxXp: 65,
     },
     focus: {
@@ -234,6 +236,11 @@ export function calcDayXPBreakdown(
   const bossUnlocked = activeLevel >= 14;
   const bossUses = bossUnlocked && d.bossBattleDone ? 1 : 0;
   const bossXp = bossUses * ACTION_CAPS.BOSS_BATTLE_XP;
+
+  // 3b. Mystery Daily Side-Quest (Lvl 8 | Mindfulness | 15 XP x cap 1 = 15 XP)
+  const sideQuestUnlocked = activeLevel >= 8;
+  const sideQuestUses = sideQuestUnlocked && d.sideQuestDone ? 1 : 0;
+  const sideQuestXp = sideQuestUses * ACTION_CAPS.SIDE_QUEST_XP;
 
   // 4. Zero-Spend Day Bonus (Lvl 1 | Finance | 65 XP x cap 1 = 65 XP)
   const zeroSpendUses = d.zeroSpendLocked && Number(d.cad || 0) === 0 ? 1 : 0;
@@ -288,6 +295,7 @@ export function calcDayXPBreakdown(
     pushupXp +
     focusXp +
     bossXp +
+    sideQuestXp +
     zeroSpendXp +
     checkinTotal +
     calXp +
@@ -298,7 +306,7 @@ export function calcDayXPBreakdown(
   emptyPillars.fitness.earnedXp = pushupXp + calXp;
   emptyPillars.focus.earnedXp = focusXp + bossXp;
   emptyPillars.finance.earnedXp = zeroSpendXp + underBudgetXp;
-  emptyPillars.mindfulness.earnedXp = checkinTotal + lootXp;
+  emptyPillars.mindfulness.earnedXp = checkinTotal + sideQuestXp + lootXp;
 
   const actions: ActionProgress[] = [
     {
@@ -348,6 +356,18 @@ export function calcDayXPBreakdown(
       xpEarned: checkinTotal,
       maxXp: 65,
       unitLabel: `${checkinsCompletedCount}/4`,
+    },
+    {
+      id: 'sideQuest',
+      label: 'Mystery Daily Side-Quest',
+      pillar: 'mindfulness',
+      unlockLevel: 8,
+      unlocked: sideQuestUnlocked,
+      uses: sideQuestUses,
+      cap: 1,
+      xpEarned: sideQuestXp,
+      maxXp: 15,
+      unitLabel: `${sideQuestUses}/1`,
     },
     {
       id: 'bossBattle',

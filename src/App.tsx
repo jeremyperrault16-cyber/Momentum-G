@@ -10,6 +10,8 @@ import {
   Sun,
   TrendingUp,
   Undo2,
+  Volume2,
+  VolumeX,
   WifiOff,
 } from 'lucide-react';
 import {
@@ -20,6 +22,7 @@ import {
   type GarminSyncDebug,
   type MomentumGoals,
   type MomentumStore,
+  type Pillar,
   type ReminderTimes,
   type RoadmapMilestone,
   type ThemeMode,
@@ -32,6 +35,7 @@ import {
 import {
   ROADMAP_MILESTONES,
   computeLifetimeAggregates,
+  ensureDailySideQuest,
   getNextUnlock,
 } from './lib/roadmapData';
 import {
@@ -39,6 +43,8 @@ import {
   createEmptyDay,
   dateOffset,
   loadStore,
+  playToggleTick,
+  playXpChime,
   saveStore,
   todayKey,
   triggerHaptic,
@@ -50,7 +56,14 @@ import { RoadmapView } from './components/RoadmapView';
 import { TrendsView } from './components/TrendsView';
 import { JournalView } from './components/JournalView';
 import { SettingsView } from './components/SettingsView';
-import { FxOverlay, type FloatingPop, type SparkBurst } from './components/FxOverlay';
+import {
+  FxOverlay,
+  type FloatingPop,
+  type FlyingOrb,
+  type FxTone,
+  type ShockwaveRipple,
+  type SparkBurst,
+} from './components/FxOverlay';
 import {
   AnnualWrappedModal,
   HealthModal,
@@ -100,6 +113,14 @@ const THEME_META_COLORS: Record<ThemeMode, string> = {
   obsidian: '#040406',
 };
 
+const METALLIC_EDITION_LABELS: Partial<Record<ThemeMode, string>> = {
+  bronze: 'Bronze',
+  silver: 'Silver',
+  gold: 'Gold',
+  diamond: 'Diamond',
+  obsidian: 'Obsidian',
+};
+
 const MAX_UNDO_HISTORY = 15;
 
 interface UndoSnapshot {
@@ -111,8 +132,16 @@ function cloneStore(s: MomentumStore): MomentumStore {
   return JSON.parse(JSON.stringify(s)) as MomentumStore;
 }
 
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== 'undefined' &&
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  );
+}
+
 export default function App() {
   const [store, setStore] = useState<MomentumStore>(() => loadStore());
+  const [currentKey, setCurrentKey] = useState<string>(() => todayKey());
   const [view, setView] = useState<AppView>('today');
   const [viewDirection, setViewDirection] = useState<number>(1);
   const [toastState, setToastState] = useState<{ msg: string; undoable: boolean } | null>(null);
@@ -120,6 +149,11 @@ export default function App() {
   const [pulseTick, setPulseTick] = useState(0);
   const [pops, setPops] = useState<FloatingPop[]>([]);
   const [bursts, setBursts] = useState<SparkBurst[]>([]);
+  const [ripples, setRipples] = useState<ShockwaveRipple[]>([]);
+  const [orbs, setOrbs] = useState<FlyingOrb[]>([]);
+  const [boostedPillar, setBoostedPillar] = useState<{ pillar: Pillar; tick: number } | null>(
+    null
+  );
 
   // Modals
   const [healthModal, setHealthModal] = useState<{ open: boolean; title: string }>({
@@ -143,13 +177,48 @@ export default function App() {
 
   const isOnline = useOnlineStatus();
   const toastTimer = useRef<number | null>(null);
+  const pillarBoostTimer = useRef<number | null>(null);
   const fxCounter = useRef(0);
+  const comboRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
   const garminSyncingRef = useRef<boolean>(false);
   const storeRef = useRef<MomentumStore>(store);
   storeRef.current = store;
   const undoStackRef = useRef<UndoSnapshot[]>(undoStack);
   undoStackRef.current = undoStack;
   const lastDarkThemeRef = useRef<ThemeMode>(store.theme === 'light' ? 'dark' : store.theme);
+
+  // Automatically roll over to the new calendar day at local midnight or on app return
+  useEffect(() => {
+    const syncDateKey = () => {
+      const next = todayKey();
+      setCurrentKey((prev) => (prev === next ? prev : next));
+    };
+
+    const now = new Date();
+    const nextMidnight = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate() + 1,
+      0,
+      0,
+      1,
+      0
+    );
+    const delay = Math.max(1000, nextMidnight.getTime() - now.getTime());
+    const midnightTimer = window.setTimeout(syncDateKey, delay);
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') syncDateKey();
+    };
+    window.addEventListener('focus', syncDateKey);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearTimeout(midnightTimer);
+      window.removeEventListener('focus', syncDateKey);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [currentKey]);
 
   const navigateTo = useCallback(
     (next: AppView) => {
@@ -163,29 +232,146 @@ export default function App() {
   const spawnPop = useCallback(
     (
       label: string,
-      tone: FloatingPop['tone'] = 'emerald',
-      e?: React.MouseEvent
+      tone: FxTone = 'emerald',
+      e?: React.MouseEvent,
+      major = false
     ) => {
       const id = ++fxCounter.current;
       const x = e && e.clientX > 0 ? e.clientX : window.innerWidth / 2;
       const y = e && e.clientY > 0 ? Math.max(64, e.clientY - 12) : 148;
-      setPops((prev) => [...prev.slice(-6), { id, label, tone, x, y }]);
+      setPops((prev) => [...prev.slice(-6), { id, label, tone, x, y, major }]);
       window.setTimeout(() => {
         setPops((prev) => prev.filter((p) => p.id !== id));
-      }, 900);
+      }, major ? 1000 : 880);
     },
     []
   );
 
-  const spawnBurst = useCallback((count = 16, e?: React.MouseEvent) => {
-    const id = ++fxCounter.current;
-    const x = e && e.clientX > 0 ? e.clientX : window.innerWidth / 2;
-    const y = e && e.clientY > 0 ? e.clientY : 165;
-    setBursts((prev) => [...prev.slice(-3), { id, x, y, count }]);
-    window.setTimeout(() => {
-      setBursts((prev) => prev.filter((b) => b.id !== id));
-    }, 820);
-  }, []);
+  const spawnBurst = useCallback(
+    (
+      count = 16,
+      e?: React.MouseEvent,
+      tone: FxTone = 'emerald',
+      major = false
+    ) => {
+      const id = ++fxCounter.current;
+      const x = e && e.clientX > 0 ? e.clientX : window.innerWidth / 2;
+      const y = e && e.clientY > 0 ? e.clientY : 165;
+      setBursts((prev) => [...prev.slice(-4), { id, x, y, count, tone, major }]);
+      window.setTimeout(() => {
+        setBursts((prev) => prev.filter((b) => b.id !== id));
+      }, major ? 860 : 720);
+    },
+    []
+  );
+
+  const spawnRipple = useCallback(
+    (tone: FxTone = 'emerald', e?: React.MouseEvent, major = false) => {
+      const id = ++fxCounter.current;
+      const x = e && e.clientX > 0 ? e.clientX : window.innerWidth / 2;
+      const y = e && e.clientY > 0 ? e.clientY : 165;
+      setRipples((prev) => [...prev.slice(-5), { id, x, y, tone, major }]);
+      window.setTimeout(() => {
+        setRipples((prev) => prev.filter((r) => r.id !== id));
+      }, 720);
+    },
+    []
+  );
+
+  const spawnOrbs = useCallback(
+    (count = 3, tone: FxTone = 'emerald', e?: React.MouseEvent) => {
+      const startX = e && e.clientX > 0 ? e.clientX : window.innerWidth / 2;
+      const startY = e && e.clientY > 0 ? e.clientY : window.innerHeight * 0.45;
+      const ringEl = document.querySelector('[data-hero-ring="true"]');
+      const rect = ringEl?.getBoundingClientRect();
+      const ringVisible =
+        Boolean(rect) &&
+        (rect as DOMRect).width > 0 &&
+        (rect as DOMRect).bottom > 0 &&
+        (rect as DOMRect).top < window.innerHeight;
+      const endX = ringVisible && rect ? rect.left + rect.width / 2 : window.innerWidth / 2;
+      const endY = ringVisible && rect ? rect.top + rect.height / 2 : 34;
+
+      const batch: FlyingOrb[] = Array.from({ length: count }).map((_, i) => {
+        const spread = (i - (count - 1) / 2) * 44;
+        const midX = (startX + endX) / 2 + spread;
+        const midY = Math.min(startY, endY) - 42 - Math.abs(spread) * 0.25;
+        return {
+          id: ++fxCounter.current,
+          startX,
+          startY,
+          midX,
+          midY,
+          endX,
+          endY,
+          delay: i * 0.045,
+          tone,
+        };
+      });
+
+      const batchIds = new Set(batch.map((o) => o.id));
+      setOrbs((prev) => [...prev.slice(-14), ...batch]);
+      window.setTimeout(() => {
+        setOrbs((prev) => prev.filter((o) => !batchIds.has(o.id)));
+      }, 720);
+    },
+    []
+  );
+
+  const triggerXpReward = useCallback(
+    ({
+      xp,
+      label,
+      pillar,
+      tone,
+      e,
+    }: {
+      xp: number;
+      label?: string;
+      pillar: Pillar;
+      tone: FxTone;
+      e?: React.MouseEvent;
+    }) => {
+      const major = xp >= 25;
+      const now = Date.now();
+      if (now - comboRef.current.lastAt < 3000) {
+        comboRef.current.count = Math.min(7, comboRef.current.count + 1);
+      } else {
+        comboRef.current.count = 0;
+      }
+      comboRef.current.lastAt = now;
+
+      if (storeRef.current.soundEnabled) {
+        playXpChime(xp, comboRef.current.count, false);
+      }
+
+      triggerHaptic(major ? [14, 24, 18] : 12);
+
+      const boostTick = ++fxCounter.current;
+      setBoostedPillar({ pillar, tick: boostTick });
+      if (pillarBoostTimer.current) window.clearTimeout(pillarBoostTimer.current);
+      pillarBoostTimer.current = window.setTimeout(() => {
+        setBoostedPillar((curr) => (curr && curr.tick === boostTick ? null : curr));
+      }, 900);
+
+      const popLabel = label || `+${xp} XP`;
+      if (prefersReducedMotion()) {
+        spawnPop(popLabel, tone, e, false);
+        setPulseTick((t) => t + 1);
+        return;
+      }
+
+      spawnPop(popLabel, tone, e, major);
+      spawnRipple(tone, e, major);
+      spawnBurst(major ? 24 : 14, e, tone, major);
+      spawnOrbs(major ? 5 : 3, tone, e);
+
+      window.setTimeout(() => {
+        setPulseTick((t) => t + 1);
+      }, 340);
+    },
+    [spawnBurst, spawnOrbs, spawnPop, spawnRipple]
+  );
 
   const showToast = useCallback((msg: string, undoable = false) => {
     setToastState({ msg, undoable });
@@ -195,6 +381,16 @@ export default function App() {
       undoable ? 3600 : 2300
     );
   }, []);
+
+  const handleToggleSound = useCallback(() => {
+    const nextEnabled = !storeRef.current.soundEnabled;
+    setStore((p) => ({ ...p, soundEnabled: nextEnabled }));
+    triggerHaptic(8);
+    if (nextEnabled) {
+      playToggleTick();
+    }
+    showToast(nextEnabled ? 'XP sounds on' : 'XP sounds muted', false);
+  }, [showToast]);
 
   const pushUndoSnapshot = useCallback((label: string) => {
     const snap = cloneStore(storeRef.current);
@@ -253,18 +449,39 @@ export default function App() {
         (m) => m.level > prevRealLevelRef.current && m.level <= realLevel
       );
       triggerHaptic([18, 45, 28]);
+      if (storeRef.current.soundEnabled) {
+        playXpChime(100, 0, true);
+      }
       setPulseTick((t) => t + 1);
-      spawnBurst(24);
+      if (!prefersReducedMotion()) {
+        spawnRipple('warm', undefined, true);
+        spawnBurst(32, undefined, 'warm', true);
+      }
       setLevelUpState({ level: realLevel, items: newlyUnlocked });
     }
     prevRealLevelRef.current = realLevel;
-  }, [realLevel, spawnBurst]);
+  }, [realLevel, spawnBurst, spawnRipple]);
 
-  const currentKey = todayKey();
   const today: DayRecord = useMemo(
     () => store.days[currentKey] || createEmptyDay(),
     [store.days, currentKey]
   );
+
+  // Non-repeating 60-quest Side-Quest deck: deal & persist 1 unique quest per day at Level 8+
+  const dailySideQuestResult = useMemo(
+    () => ensureDailySideQuest(store.sideQuestDeck, currentKey),
+    [store.sideQuestDeck, currentKey]
+  );
+
+  useEffect(() => {
+    if (effectiveLevel >= 8 && dailySideQuestResult.changed) {
+      setStore((prev) => {
+        const res = ensureDailySideQuest(prev.sideQuestDeck, currentKey);
+        if (!res.changed) return prev;
+        return { ...prev, sideQuestDeck: res.deck };
+      });
+    }
+  }, [effectiveLevel, dailySideQuestResult.changed, currentKey]);
 
   const todayBreakdown = useMemo(
     () =>
@@ -291,7 +508,7 @@ export default function App() {
       if (d) sum += Number(d.km || 0);
     }
     return sum;
-  }, [store.days]);
+  }, [store.days, currentKey]);
 
   const spendStreak = useMemo(() => {
     let s = 0;
@@ -308,7 +525,7 @@ export default function App() {
       }
     }
     return s;
-  }, [store.days, store.goals.cad]);
+  }, [store.days, store.goals.cad, currentKey]);
 
   const updateToday = useCallback(
     (
@@ -321,8 +538,11 @@ export default function App() {
       if (labelToSave) {
         pushUndoSnapshot(labelToSave);
       }
+      const key = todayKey();
+      if (key !== currentKey) {
+        setCurrentKey(key);
+      }
       setStore((prev) => {
-        const key = todayKey();
         const existing = prev.days[key]
           ? {
               ...prev.days[key],
@@ -346,7 +566,7 @@ export default function App() {
       }
       if (toastMsg) showToast(toastMsg, Boolean(labelToSave));
     },
-    [pushUndoSnapshot, showToast]
+    [currentKey, pushUndoSnapshot, showToast]
   );
 
   // Capped Action Handlers
@@ -361,9 +581,15 @@ export default function App() {
       capped
         ? `10 Push-ups logged (${today.pushups + 10} total · daily 50 XP cap reached)`
         : `10 Push-ups (${sets + 1}/${ACTION_CAPS.PUSHUP_SETS}) · +10 XP`,
-      !capped
+      false
     );
-    if (!capped) spawnPop('+10 XP', 'emerald', e);
+    if (!capped) {
+      triggerXpReward({ xp: 10, pillar: 'fitness', tone: 'emerald', e });
+    } else {
+      triggerHaptic(8);
+      spawnPop('+10 reps', 'emerald', e);
+      if (!prefersReducedMotion()) spawnRipple('emerald', e, false);
+    }
   };
 
   const handleLogFocusBlock = (e?: React.MouseEvent) => {
@@ -377,9 +603,15 @@ export default function App() {
       capped
         ? `15m Deep Focus logged (${today.focusMin + 15}m total · daily 50 XP cap reached)`
         : `15m Deep Focus (${blocks + 1}/${ACTION_CAPS.FOCUS_BLOCKS}) · +10 XP`,
-      !capped
+      false
     );
-    if (!capped) spawnPop('+10 XP', 'purple', e);
+    if (!capped) {
+      triggerXpReward({ xp: 10, pillar: 'focus', tone: 'purple', e });
+    } else {
+      triggerHaptic(8);
+      spawnPop('+15m', 'purple', e);
+      if (!prefersReducedMotion()) spawnRipple('purple', e, false);
+    }
   };
 
   const handleDefeatBossBattle = (e?: React.MouseEvent) => {
@@ -397,10 +629,15 @@ export default function App() {
         d.focusMin = (d.focusMin || 0) + 45;
       },
       'Boss Battle Defeated · +25 XP',
-      true
+      false
     );
-    spawnPop('+25 XP Boss!', 'cyan', e);
-    spawnBurst(18, e);
+    triggerXpReward({
+      xp: 25,
+      label: '+25 XP Boss!',
+      pillar: 'focus',
+      tone: 'purple',
+      e,
+    });
   };
 
   const handleClaimZeroSpend = (e?: React.MouseEvent) => {
@@ -417,10 +654,9 @@ export default function App() {
         d.zeroSpendLocked = true;
       },
       'Zero-Spend Day · +65 XP',
-      true
+      false
     );
-    spawnPop('+65 XP', 'warm', e);
-    spawnBurst(16, e);
+    triggerXpReward({ xp: 65, pillar: 'finance', tone: 'warm', e });
   };
 
   const handleClaimUnderBudget = (e?: React.MouseEvent) => {
@@ -441,10 +677,9 @@ export default function App() {
         d.underBudgetClaimed = true;
       },
       'Under-Budget Day · +30 XP',
-      true
+      false
     );
-    spawnPop('+30 XP', 'warm', e);
-    spawnBurst(14, e);
+    triggerXpReward({ xp: 30, pillar: 'finance', tone: 'warm', e });
   };
 
   const handleAddSpend = (amt: number, e?: React.MouseEvent) => {
@@ -459,7 +694,9 @@ export default function App() {
       `+$${amt.toFixed(0)} CAD logged`,
       false
     );
+    triggerHaptic(8);
     spawnPop(`+$${amt.toFixed(0)}`, 'warm', e);
+    if (!prefersReducedMotion()) spawnRipple('warm', e, false);
   };
 
   const handleClaimGratitudeLoot = (note: string, e?: React.MouseEvent) => {
@@ -471,10 +708,15 @@ export default function App() {
         d.gratitudeLootNote = note.trim();
       },
       'Gratitude Loot Drop Opened · +25 XP',
-      true
+      false
     );
-    spawnPop('+25 XP Loot!', 'cyan', e);
-    spawnBurst(18, e);
+    triggerXpReward({
+      xp: 25,
+      label: '+25 XP Loot!',
+      pillar: 'mindfulness',
+      tone: 'cyan',
+      e,
+    });
   };
 
   const cleanGarminKey = (raw: string) =>
@@ -625,9 +867,12 @@ export default function App() {
           setGarminStatus({ msg: summary, error: false });
 
           if (gainedXp > 0) {
-            triggerHaptic(12);
-            setPulseTick((t) => t + 1);
-            spawnPop(`+${gainedXp} XP Garmin`, 'warm');
+            triggerXpReward({
+              xp: gainedXp,
+              label: `+${gainedXp} XP Garmin`,
+              pillar: 'fitness',
+              tone: 'emerald',
+            });
             showToast(`Garmin synced · +${gainedXp} XP`, hasAnySyncUpdates);
           } else {
             showToast(
@@ -653,18 +898,17 @@ export default function App() {
         setGarminSyncing(false);
       }
     },
-    [effectiveLevel, pushUndoSnapshot, showToast, spawnPop, store.garminKey, today.calBurn]
+    [effectiveLevel, pushUndoSnapshot, showToast, store.garminKey, today.calBurn, triggerXpReward]
   );
 
-  const todayFormatted = useMemo(
-    () =>
-      new Date().toLocaleDateString('en-CA', {
-        weekday: 'short',
-        month: 'short',
-        day: 'numeric',
-      }),
-    []
-  );
+  const todayFormatted = useMemo(() => {
+    const [y, m, d] = currentKey.split('-').map(Number);
+    return new Date(y, (m || 1) - 1, d || 1).toLocaleDateString('en-CA', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
+  }, [currentKey]);
 
   const detailDay = detailDateKey ? store.days[detailDateKey] || null : null;
   const detailXp = detailDay
@@ -680,7 +924,7 @@ export default function App() {
           <div className="ambient-orb-2" />
         </div>
 
-        <FxOverlay pops={pops} bursts={bursts} />
+        <FxOverlay pops={pops} bursts={bursts} ripples={ripples} orbs={orbs} />
 
         {/* Animated Toast Notification with Inline Undo */}
         <AnimatePresence>
@@ -734,9 +978,15 @@ export default function App() {
               className="font-display inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-xl font-extrabold tracking-tight text-[var(--text)]"
             >
               <span>Momentum</span>
-              <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
-                1.4.1
-              </span>
+              {METALLIC_EDITION_LABELS[resolvedTheme] ? (
+                <span className="font-display text-xs font-bold tracking-wide text-[var(--accent)]">
+                  {METALLIC_EDITION_LABELS[resolvedTheme]}
+                </span>
+              ) : (
+                <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
+                  1.6
+                </span>
+              )}
             </motion.button>
 
             {/* Desktop Navigation Links with Spring Underline */}
@@ -788,6 +1038,22 @@ export default function App() {
                 className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] text-[var(--text)] transition-opacity hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-35"
               >
                 <Undo2 className="h-4 w-4" />
+              </motion.button>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.88 }}
+                aria-label={store.soundEnabled ? 'Mute XP sound effects' : 'Enable XP sound effects'}
+                title={store.soundEnabled ? 'XP sounds on' : 'XP sounds muted'}
+                onClick={handleToggleSound}
+                className={`grid h-10 w-10 place-items-center rounded-xl border border-[var(--border-soft)] bg-[var(--surface)] transition-colors hover:bg-[var(--surface-hover)] ${
+                  store.soundEnabled ? 'text-[var(--text)]' : 'text-[var(--muted)] opacity-60'
+                }`}
+              >
+                {store.soundEnabled ? (
+                  <Volume2 className="h-4 w-4" />
+                ) : (
+                  <VolumeX className="h-4 w-4" />
+                )}
               </motion.button>
               <motion.button
                 type="button"
@@ -843,6 +1109,7 @@ export default function App() {
               isSimulating={isSimulating}
               realLevel={realLevel}
               pulseTick={pulseTick}
+              boostedPillar={boostedPillar}
               activeTheme={resolvedTheme}
               todayActiveCalBurn={today.calBurn}
               onOpenRoadmap={() => navigateTo('roadmap')}
@@ -869,12 +1136,17 @@ export default function App() {
                   <TodayView
                     store={store}
                     today={today}
+                    todayDateStr={currentKey}
                     todayBreakdown={todayBreakdown}
                     activeLevel={effectiveLevel}
                     effectiveXp={effectiveXp}
                     weeklyKm={weeklyKm}
                     spendStreak={spendStreak}
                     noSpendWeekends={aggregates.noSpendWeekends}
+                    dailySideQuest={{
+                      quest: dailySideQuestResult.quest,
+                      positionInCycle: dailySideQuestResult.positionInCycle,
+                    }}
                     garminSyncing={garminSyncing}
                     garminStatus={garminStatus}
                     onLogPushupSet={handleLogPushupSet}
@@ -896,28 +1168,78 @@ export default function App() {
                         },
                         '+5.0 km run logged'
                       );
+                      triggerHaptic(8);
                       spawnPop('+5 km', 'cyan', e);
+                      if (!prefersReducedMotion()) spawnRipple('cyan', e, false);
                     }}
                     onQuickAddBurn={(e) => {
+                      const prevBurn = Number(today.calBurn || 0);
+                      const nextBurn = prevBurn + 200;
+                      const prevCalXp =
+                        effectiveLevel >= 15
+                          ? Math.min(
+                              ACTION_CAPS.CALORIE_MAX_XP,
+                              Math.round(
+                                Math.min(ACTION_CAPS.CALORIE_CAP_KCAL, prevBurn) *
+                                  ACTION_CAPS.CALORIE_RATE
+                              )
+                            )
+                          : 0;
+                      const nextCalXp =
+                        effectiveLevel >= 15
+                          ? Math.min(
+                              ACTION_CAPS.CALORIE_MAX_XP,
+                              Math.round(
+                                Math.min(ACTION_CAPS.CALORIE_CAP_KCAL, nextBurn) *
+                                  ACTION_CAPS.CALORIE_RATE
+                              )
+                            )
+                          : 0;
+                      const deltaXp = Math.max(0, nextCalXp - prevCalXp);
                       updateToday(
                         (d) => {
                           d.calBurn = Number(d.calBurn || 0) + 200;
                         },
                         effectiveLevel >= 15
-                          ? '+200 active kcal (+8 XP toward 40 XP cap)'
+                          ? deltaXp > 0
+                            ? `+200 active kcal (+${deltaXp} XP toward 40 XP cap)`
+                            : '+200 active kcal logged (40 XP daily cap reached)'
                           : '+200 active kcal logged',
-                        effectiveLevel >= 15
+                        false
                       );
-                      spawnPop(effectiveLevel >= 15 ? '+8 XP' : '+200 kcal', 'warm', e);
+                      if (deltaXp > 0) {
+                        triggerXpReward({
+                          xp: deltaXp,
+                          label: `+${deltaXp} XP`,
+                          pillar: 'fitness',
+                          tone: 'emerald',
+                          e,
+                        });
+                      } else {
+                        triggerHaptic(8);
+                        spawnPop('+200 kcal', 'warm', e);
+                        if (!prefersReducedMotion()) spawnRipple('warm', e, false);
+                      }
                     }}
                     onSyncGarmin={() => handleSyncGarmin()}
                     onUpdateToday={(updater, msg, e) => {
                       const earnedXp = Boolean(msg && msg.includes('XP'));
-                      updateToday(updater, msg, earnedXp);
+                      updateToday(updater, msg, false);
                       if (earnedXp && msg) {
-                        const match = msg.match(/\+\d+ XP/);
-                        if (match) spawnPop(match[0], 'cyan', e);
-                        if (msg.includes('All-4')) spawnBurst(18, e);
+                        const match = msg.match(/\+(\d+) XP/);
+                        const parsedXp = match ? Number(match[1]) : 10;
+                        const isAllFour = msg.includes('All-4');
+                        triggerXpReward({
+                          xp: isAllFour ? Math.max(25, parsedXp) : parsedXp,
+                          label: isAllFour
+                            ? `${match ? match[0] : '+25 XP'} All-4!`
+                            : match
+                              ? match[0]
+                              : '+10 XP',
+                          pillar: 'mindfulness',
+                          tone: 'cyan',
+                          e,
+                        });
                       }
                     }}
                     onClaimGratitudeLoot={handleClaimGratitudeLoot}
@@ -927,9 +1249,19 @@ export default function App() {
                         (d) => {
                           d.sideQuestDone = !d.sideQuestDone;
                         },
-                        nextDone ? 'Daily Side-Quest completed!' : 'Side-quest unchecked'
+                        nextDone
+                          ? 'Daily Side-Quest completed · +15 XP'
+                          : 'Side-quest unchecked',
+                        false
                       );
-                      if (nextDone) spawnBurst(12, e);
+                      if (nextDone) {
+                        triggerXpReward({
+                          xp: 15,
+                          pillar: 'mindfulness',
+                          tone: 'cyan',
+                          e,
+                        });
+                      }
                     }}
                     onToggleCustomAction={(e) => {
                       const nextDone = !today.customActionDone;
@@ -940,9 +1272,16 @@ export default function App() {
                         nextDone
                           ? `${store.customAction.label} · +${store.customAction.xp} XP`
                           : 'Custom key unchecked',
-                        nextDone
+                        false
                       );
-                      if (nextDone) spawnPop(`+${store.customAction.xp} XP`, 'emerald', e);
+                      if (nextDone) {
+                        triggerXpReward({
+                          xp: store.customAction.xp,
+                          pillar: 'focus',
+                          tone: 'emerald',
+                          e,
+                        });
+                      }
                     }}
                     onUpdateCustomActionConfig={(cfg: CustomActionConfig) => {
                       setStore((p) => ({ ...p, customAction: cfg }));
@@ -1002,6 +1341,7 @@ export default function App() {
                         `Theme set to ${theme.charAt(0).toUpperCase() + theme.slice(1)}`
                       );
                     }}
+                    onToggleSound={handleToggleSound}
                     onSaveGoals={(goals: MomentumGoals) => {
                       setStore((p) => ({ ...p, goals }));
                       showToast('Goals saved');
@@ -1079,6 +1419,31 @@ export default function App() {
           onClose={() => setHealthModal((m) => ({ ...m, open: false }))}
           onSave={({ burn, totalBurn, calIn, km, kg }) => {
             const key = todayKey();
+            if (key !== currentKey) {
+              setCurrentKey(key);
+            }
+            const prevBurn = Number(today.calBurn || 0);
+            const prevCalXp =
+              effectiveLevel >= 15
+                ? Math.min(
+                    ACTION_CAPS.CALORIE_MAX_XP,
+                    Math.round(
+                      Math.min(ACTION_CAPS.CALORIE_CAP_KCAL, prevBurn) *
+                        ACTION_CAPS.CALORIE_RATE
+                    )
+                  )
+                : 0;
+            const nextCalXp =
+              effectiveLevel >= 15
+                ? Math.min(
+                    ACTION_CAPS.CALORIE_MAX_XP,
+                    Math.round(
+                      Math.min(ACTION_CAPS.CALORIE_CAP_KCAL, burn) *
+                        ACTION_CAPS.CALORIE_RATE
+                    )
+                  )
+                : 0;
+            const gainedXp = Math.max(0, nextCalXp - prevCalXp);
             pushUndoSnapshot('Fitness metrics saved');
             setStore((prev) => {
               const existing = prev.days[key]
@@ -1102,11 +1467,17 @@ export default function App() {
                 goals: kg > 0 ? { ...prev.goals, kg } : prev.goals,
               };
             });
-            if (effectiveLevel >= 15 && burn > today.calBurn) {
-              triggerHaptic(12);
-              setPulseTick((t) => t + 1);
+            if (gainedXp > 0) {
+              triggerXpReward({
+                xp: gainedXp,
+                label: `+${gainedXp} XP`,
+                pillar: 'fitness',
+                tone: 'emerald',
+              });
+              showToast(`Fitness metrics saved · +${gainedXp} XP`, true);
+            } else {
+              showToast('Fitness metrics saved', true);
             }
-            showToast('Fitness metrics saved', true);
             setHealthModal((m) => ({ ...m, open: false }));
           }}
         />
@@ -1122,7 +1493,12 @@ export default function App() {
           open={resetModalOpen}
           onClose={() => setResetModalOpen(false)}
           onConfirm={() => {
-            setStore((p) => ({ ...p, days: {}, simulatorLevel: null }));
+            setStore((p) => ({
+              ...p,
+              days: {},
+              simulatorLevel: null,
+              sideQuestDeck: { queue: [], assignments: {}, cycle: 0 },
+            }));
             setUndoStack([]);
             prevRealLevelRef.current = 1;
             setResetModalOpen(false);

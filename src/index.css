@@ -353,6 +353,24 @@ h1, h2, h3, .font-display {
   animation: ringBreathe 5.5s ease-in-out infinite;
 }
 
+@keyframes pillarShimmer {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateX(220%);
+    opacity: 0;
+  }
+}
+
+.animate-pillar-shimmer {
+  animation: pillarShimmer 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 /* Subtle ambient radial backdrop with slow GPU-composited drift */
 .ambient-backdrop {
   position: fixed;

@@ -55,6 +55,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
   const pillarsOrder: Pillar[] = ['finance', 'fitness', 'mindfulness', 'focus'];
 
   const dailyXpBoosts = [
+    { level: 8, label: 'Mystery Daily Side-Quest', boost: 15 },
     { level: 14, label: 'Boss Battle Focus Sprint', boost: 25 },
     { level: 15, label: 'Active Calories XP (0.04/kcal)', boost: 40 },
     { level: 33, label: 'Gratitude Loot Drop', boost: 25 },
@@ -90,7 +91,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
             </div>
             <div>
               <div className="font-mono-num text-base font-bold text-[var(--accent)]">
-                +{activeMaxDaily - STARTING_MAX_DAILY_XP} / +120
+                +{activeMaxDaily - STARTING_MAX_DAILY_XP} / +{FULL_MAX_DAILY_XP - STARTING_MAX_DAILY_XP}
               </div>
               <div className="text-[11px] text-[var(--muted)]">Bonus Unlocked</div>
             </div>
@@ -105,19 +106,31 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
           <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-soft)] pt-3 sm:grid-cols-4">
             {pillarsOrder.map((p) => {
               const meta = PILLAR_META[p];
-              const bonusUnlocked = activeLevel >= meta.unlockLevel;
-              const currentCap = meta.startingMax + (bonusUnlocked ? meta.unlockBonus : 0);
+              let currentCap = meta.startingMax;
+              let statusLabel = '';
+              if (p === 'mindfulness') {
+                if (activeLevel >= 8) currentCap += 15;
+                if (activeLevel >= 33) currentCap += 25;
+                statusLabel =
+                  activeLevel >= 33
+                    ? 'Full tier active'
+                    : activeLevel >= 8
+                    ? '+25 at Lvl 33'
+                    : '+15 Lvl 8 · +25 Lvl 33';
+              } else {
+                const bonusUnlocked = activeLevel >= meta.unlockLevel;
+                currentCap = meta.startingMax + (bonusUnlocked ? meta.unlockBonus : 0);
+                statusLabel = bonusUnlocked
+                  ? 'Full tier active'
+                  : `+${meta.unlockBonus} at Lvl ${meta.unlockLevel}`;
+              }
               return (
                 <div key={p} className="space-y-0.5">
                   <div className="text-xs font-semibold text-[var(--text)]">{meta.label}</div>
                   <div className="font-mono-num text-xs" style={{ color: meta.color }}>
                     {currentCap} / {meta.fullMax} XP
                   </div>
-                  <div className="text-[10.5px] text-[var(--muted)]">
-                    {bonusUnlocked
-                      ? 'Full tier active'
-                      : `+${meta.unlockBonus} at Lvl ${meta.unlockLevel}`}
-                  </div>
+                  <div className="text-[10.5px] text-[var(--muted)]">{statusLabel}</div>
                 </div>
               );
             })}

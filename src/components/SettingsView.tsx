@@ -15,6 +15,8 @@ import {
   Sliders,
   Sun,
   Trash2,
+  Volume2,
+  VolumeX,
   Watch,
 } from 'lucide-react';
 import {
@@ -39,6 +41,7 @@ interface SettingsViewProps {
   garminDebug: GarminSyncDebug | null;
   onSetSimulatorLevel: (lvl: number | null) => void;
   onSetTheme: (theme: ThemeMode) => void;
+  onToggleSound: () => void;
   onSaveGoals: (goals: MomentumGoals) => void;
   onSaveTimes: (times: ReminderTimes) => void;
   onSaveGarminKey: (key: string) => void;
@@ -47,7 +50,7 @@ interface SettingsViewProps {
   onToast: (msg: string) => void;
 }
 
-const SIM_PRESETS = [1, 3, 6, 11, 14, 15, 21, 31, 33, 41, 45, 50];
+const SIM_PRESETS = [1, 3, 8, 11, 14, 15, 21, 31, 33, 41, 45, 50];
 
 interface ThemeOptionMeta {
   id: ThemeMode;
@@ -149,6 +152,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   garminDebug,
   onSetSimulatorLevel,
   onSetTheme,
+  onToggleSound,
   onSaveGoals,
   onSaveTimes,
   onSaveGarminKey,
@@ -361,6 +365,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               </button>
             );
           })}
+        </div>
+
+        {/* Synthesized XP Sound Effects Toggle */}
+        <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-[var(--surface-strong)] text-[var(--accent)]">
+              {store.soundEnabled ? (
+                <Volume2 className="h-4 w-4" />
+              ) : (
+                <VolumeX className="h-4 w-4 text-[var(--muted)]" />
+              )}
+            </span>
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-[var(--text)]">XP Sound Effects</div>
+              <div className="text-[11px] text-[var(--muted)]">
+                Synthesized chimes & combo tones on XP clicks
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onToggleSound}
+            className={`min-h-[38px] shrink-0 rounded-xl px-3.5 text-xs font-bold transition-colors active:scale-95 ${
+              store.soundEnabled
+                ? 'bg-[var(--accent-2)] text-[#05111f]'
+                : 'bg-[var(--surface-strong)] text-[var(--muted)]'
+            }`}
+          >
+            {store.soundEnabled ? 'Sound On' : 'Muted'}
+          </button>
         </div>
       </section>
 
