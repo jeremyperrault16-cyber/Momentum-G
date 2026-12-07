@@ -81,6 +81,14 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     funStatKey: 'cadSaved',
   },
   {
+    level: 11,
+    xpRequired: xpForLevel(11),
+    type: 'New Feature',
+    title: 'Bronze Metallic Theme',
+    description: 'Unlocks the dark-luxury Burnished Bronze & Copper theme in Setup.',
+    viewTarget: 'settings',
+  },
+  {
     level: 12,
     xpRequired: xpForLevel(12),
     type: 'Fun Info Segment',
@@ -136,6 +144,14 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     funStatKey: 'hallOfFame',
   },
   {
+    level: 21,
+    xpRequired: xpForLevel(21),
+    type: 'New Feature',
+    title: 'Silver Metallic Theme',
+    description: 'Unlocks the dark-luxury Brushed Titanium & Sterling Silver theme in Setup.',
+    viewTarget: 'settings',
+  },
+  {
     level: 22,
     xpRequired: xpForLevel(22),
     type: 'New Feature',
@@ -174,6 +190,14 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     title: 'Monthly Discipline Scorecards',
     description: '30-day category breakdown, consistency grades, and active day counts.',
     viewTarget: 'trends',
+  },
+  {
+    level: 31,
+    xpRequired: xpForLevel(31),
+    type: 'New Feature',
+    title: 'Gold Sovereign Theme',
+    description: 'Unlocks the dark-luxury 24k Gold & Velvet Charcoal theme in Setup.',
+    viewTarget: 'settings',
   },
   {
     level: 32,
@@ -228,6 +252,14 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     description: 'Maps Zero-Spend & under-budget savings toward your major CAD goal.',
     pillar: 'finance',
     funStatKey: 'savingsGoal',
+  },
+  {
+    level: 41,
+    xpRequired: xpForLevel(41),
+    type: 'New Feature',
+    title: 'Diamond Prism Theme',
+    description: 'Unlocks the dark-luxury Crystalline Diamond & Sapphire-Onyx theme in Setup.',
+    viewTarget: 'settings',
   },
   {
     level: 42,

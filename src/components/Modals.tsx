@@ -58,13 +58,31 @@ export const HealthModal: React.FC<{
   open: boolean;
   title: string;
   initialBurn: number;
+  initialTotalBurn: number;
   initialIn: number;
   initialKm: number;
   initialKg: number;
   onClose: () => void;
-  onSave: (vals: { burn: number; calIn: number; km: number; kg: number }) => void;
-}> = ({ open, title, initialBurn, initialIn, initialKm, initialKg, onClose, onSave }) => {
+  onSave: (vals: {
+    burn: number;
+    totalBurn: number;
+    calIn: number;
+    km: number;
+    kg: number;
+  }) => void;
+}> = ({
+  open,
+  title,
+  initialBurn,
+  initialTotalBurn,
+  initialIn,
+  initialKm,
+  initialKg,
+  onClose,
+  onSave,
+}) => {
   const [burn, setBurn] = useState(String(initialBurn || ''));
+  const [totalBurn, setTotalBurn] = useState(String(initialTotalBurn || ''));
   const [calIn, setCalIn] = useState(String(initialIn || ''));
   const [km, setKm] = useState(String(initialKm || ''));
   const [kg, setKg] = useState(String(initialKg || ''));
@@ -72,11 +90,12 @@ export const HealthModal: React.FC<{
   React.useEffect(() => {
     if (open) {
       setBurn(initialBurn ? String(initialBurn) : '');
+      setTotalBurn(initialTotalBurn ? String(initialTotalBurn) : '');
       setCalIn(initialIn ? String(initialIn) : '');
       setKm(initialKm ? String(initialKm) : '');
       setKg(initialKg ? String(initialKg) : '');
     }
-  }, [open, initialBurn, initialIn, initialKm, initialKg]);
+  }, [open, initialBurn, initialTotalBurn, initialIn, initialKm, initialKg]);
 
   return (
     <BottomSheet open={open} title={title} onClose={onClose}>
@@ -86,6 +105,8 @@ export const HealthModal: React.FC<{
           e.preventDefault();
           onSave({
             burn: burn !== '' ? Math.max(0, Number(burn) || 0) : initialBurn,
+            totalBurn:
+              totalBurn !== '' ? Math.max(0, Number(totalBurn) || 0) : initialTotalBurn,
             calIn: calIn !== '' ? Math.max(0, Number(calIn) || 0) : initialIn,
             km: km !== '' ? Math.max(0, Number(km) || 0) : initialKm,
             kg: kg !== '' && Number(kg) > 0 ? Number(Number(kg).toFixed(1)) : initialKg,
@@ -95,13 +116,25 @@ export const HealthModal: React.FC<{
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="mb-1 block text-xs font-medium text-[var(--muted)]">
-              Calories Out (kcal)
+              Active Burn (kcal)
             </label>
             <input
               type="number"
               value={burn}
               onChange={(e) => setBurn(e.target.value)}
               placeholder="e.g. 600"
+              className="momentum-input"
+            />
+          </div>
+          <div>
+            <label className="mb-1 block text-xs font-medium text-[var(--muted)]">
+              Total Spent (kcal)
+            </label>
+            <input
+              type="number"
+              value={totalBurn}
+              onChange={(e) => setTotalBurn(e.target.value)}
+              placeholder="e.g. 2400"
               className="momentum-input"
             />
           </div>
@@ -130,7 +163,7 @@ export const HealthModal: React.FC<{
               className="momentum-input"
             />
           </div>
-          <div>
+          <div className="col-span-2">
             <label className="mb-1 block text-xs font-medium text-[var(--muted)]">
               Weight (kg)
             </label>
@@ -230,8 +263,9 @@ export const JournalDetailModal: React.FC<{
           )}
 
           <div className="momentum-surface font-mono-num rounded-2xl p-3.5 text-xs text-[var(--muted)]">
-            Push-ups: {day.pushups} · Focus: {day.focusMin}m · Burned: {day.calBurn} kcal ·
-            In: {day.calIn} kcal · Run: {day.km} km · CAD: ${day.cad.toFixed(0)}
+            Push-ups: {day.pushups} · Focus: {day.focusMin}m · Active: {day.calBurn} kcal
+            {day.calTotalBurn > 0 ? ` · Total: ${day.calTotalBurn} kcal` : ''} · In: {day.calIn}{' '}
+            kcal · Run: {day.km} km · CAD: ${day.cad.toFixed(0)}
           </div>
         </div>
       )}

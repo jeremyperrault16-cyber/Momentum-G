@@ -595,6 +595,18 @@ export default async (req) => {
       activeCalSource = "todayActivitiesFallback";
     }
 
+    // Total daily calories spent (BMR + active — NOT active-only) for the Calories In vs Spent comparison ring
+    let calTotalBurn = null;
+    if (parsedSummary.totalCal !== null && parsedSummary.totalCal > 0) {
+      calTotalBurn = parsedSummary.totalCal;
+    } else if (
+      parsedSummary.bmrCal !== null &&
+      parsedSummary.bmrCal > 0 &&
+      (calBurn ?? 0) >= 0
+    ) {
+      calTotalBurn = Math.round(parsedSummary.bmrCal + (calBurn ?? 0));
+    }
+
     // Calories In
     let calIn = parsedSummary.calIn;
     if (calIn === null && foodRes.ok && foodRes.data) {
@@ -634,6 +646,7 @@ export default async (req) => {
         ok: true,
         date,
         calBurn,
+        calTotalBurn,
         calIn,
         km,
         kg: weightResult.kg,

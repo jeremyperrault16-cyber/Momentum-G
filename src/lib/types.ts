@@ -8,7 +8,24 @@ export type UnlockType =
 
 export type AppView = 'today' | 'roadmap' | 'trends' | 'journal' | 'settings';
 
-export type ThemeMode = 'dark' | 'light' | 'obsidian';
+export type ThemeMode =
+  | 'dark'
+  | 'light'
+  | 'bronze'
+  | 'silver'
+  | 'gold'
+  | 'diamond'
+  | 'obsidian';
+
+export const THEME_UNLOCK_LEVELS: Record<ThemeMode, number> = {
+  dark: 1,
+  light: 1,
+  bronze: 11,
+  silver: 21,
+  gold: 31,
+  diamond: 41,
+  obsidian: 50,
+};
 
 export interface PlanItem {
   text: string;
@@ -48,6 +65,7 @@ export interface DayRecord {
 
   // Fitness & Finance Telemetry
   calBurn: number; // Active Calories: Lvl 15 awards 0.04 XP/kcal up to 1,000 kcal = 40 XP
+  calTotalBurn: number; // Total Daily Calories Spent (BMR + active, from Garmin totalKilocalories)
   calIn: number;
   km: number;
   cad: number;

@@ -9,18 +9,20 @@ import {
   Sparkles,
   Sun,
   TrendingUp,
+  Undo2,
   WifiOff,
 } from 'lucide-react';
-import type {
-  AppView,
-  CustomActionConfig,
-  DayRecord,
-  GarminSyncDebug,
-  MomentumGoals,
-  MomentumStore,
-  ReminderTimes,
-  RoadmapMilestone,
-  ThemeMode,
+import {
+  THEME_UNLOCK_LEVELS,
+  type AppView,
+  type CustomActionConfig,
+  type DayRecord,
+  type GarminSyncDebug,
+  type MomentumGoals,
+  type MomentumStore,
+  type ReminderTimes,
+  type RoadmapMilestone,
+  type ThemeMode,
 } from './lib/types';
 import {
   ACTION_CAPS,
@@ -88,11 +90,33 @@ const viewSlideVariants = {
   }),
 };
 
+const THEME_META_COLORS: Record<ThemeMode, string> = {
+  dark: '#080c15',
+  light: '#f4f7fc',
+  bronze: '#1a100a',
+  silver: '#131822',
+  gold: '#2b2009',
+  diamond: '#0a1628',
+  obsidian: '#040406',
+};
+
+const MAX_UNDO_HISTORY = 15;
+
+interface UndoSnapshot {
+  label: string;
+  store: MomentumStore;
+}
+
+function cloneStore(s: MomentumStore): MomentumStore {
+  return JSON.parse(JSON.stringify(s)) as MomentumStore;
+}
+
 export default function App() {
   const [store, setStore] = useState<MomentumStore>(() => loadStore());
   const [view, setView] = useState<AppView>('today');
   const [viewDirection, setViewDirection] = useState<number>(1);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toastState, setToastState] = useState<{ msg: string; undoable: boolean } | null>(null);
+  const [undoStack, setUndoStack] = useState<UndoSnapshot[]>([]);
   const [pulseTick, setPulseTick] = useState(0);
   const [pops, setPops] = useState<FloatingPop[]>([]);
   const [bursts, setBursts] = useState<SparkBurst[]>([]);
@@ -121,6 +145,11 @@ export default function App() {
   const toastTimer = useRef<number | null>(null);
   const fxCounter = useRef(0);
   const garminSyncingRef = useRef<boolean>(false);
+  const storeRef = useRef<MomentumStore>(store);
+  storeRef.current = store;
+  const undoStackRef = useRef<UndoSnapshot[]>(undoStack);
+  undoStackRef.current = undoStack;
+  const lastDarkThemeRef = useRef<ThemeMode>(store.theme === 'light' ? 'dark' : store.theme);
 
   const navigateTo = useCallback(
     (next: AppView) => {
@@ -158,11 +187,29 @@ export default function App() {
     }, 820);
   }, []);
 
-  const showToast = useCallback((msg: string) => {
-    setToast(msg);
+  const showToast = useCallback((msg: string, undoable = false) => {
+    setToastState({ msg, undoable });
     if (toastTimer.current) window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToast(null), 2300);
+    toastTimer.current = window.setTimeout(
+      () => setToastState(null),
+      undoable ? 3600 : 2300
+    );
   }, []);
+
+  const pushUndoSnapshot = useCallback((label: string) => {
+    const snap = cloneStore(storeRef.current);
+    setUndoStack((prev) => [...prev.slice(-(MAX_UNDO_HISTORY - 1)), { label, store: snap }]);
+  }, []);
+
+  const handleUndo = useCallback(() => {
+    const current = undoStackRef.current;
+    if (current.length === 0) return;
+    const last = current[current.length - 1];
+    setUndoStack((prev) => prev.slice(0, -1));
+    setStore(last.store);
+    triggerHaptic(10);
+    showToast(`Undid: ${last.label}`, false);
+  }, [showToast]);
 
   // Persist store changes
   useEffect(() => {
@@ -181,24 +228,20 @@ export default function App() {
   const { realTotalXp, realLevel, effectiveXp, effectiveLevel, isSimulating, progress } =
     progression;
 
-  // Apply theme (Dark / Light / Level 50 Obsidian)
+  // Apply theme (Dark / Light / Unlockable Metallic Themes)
   const resolvedTheme: ThemeMode =
-    store.theme === 'obsidian' && effectiveLevel < 50 ? 'dark' : store.theme;
+    effectiveLevel >= THEME_UNLOCK_LEVELS[store.theme] ? store.theme : 'dark';
 
   useEffect(() => {
+    if (resolvedTheme !== 'light') {
+      lastDarkThemeRef.current = resolvedTheme;
+    }
     const root = document.documentElement;
     root.setAttribute('data-theme', resolvedTheme);
     root.classList.toggle('dark', resolvedTheme !== 'light');
     const meta = document.getElementById('metaThemeColor');
     if (meta) {
-      meta.setAttribute(
-        'content',
-        resolvedTheme === 'light'
-          ? '#f4f7fc'
-          : resolvedTheme === 'obsidian'
-          ? '#050507'
-          : '#080c15'
-      );
+      meta.setAttribute('content', THEME_META_COLORS[resolvedTheme] || '#080c15');
     }
   }, [resolvedTheme]);
 
@@ -268,7 +311,16 @@ export default function App() {
   }, [store.days, store.goals.cad]);
 
   const updateToday = useCallback(
-    (updater: (draft: DayRecord) => void, toastMsg?: string, pulse = false) => {
+    (
+      updater: (draft: DayRecord) => void,
+      toastMsg?: string,
+      pulse = false,
+      undoLabel?: string
+    ) => {
+      const labelToSave = undoLabel ?? toastMsg;
+      if (labelToSave) {
+        pushUndoSnapshot(labelToSave);
+      }
       setStore((prev) => {
         const key = todayKey();
         const existing = prev.days[key]
@@ -292,9 +344,9 @@ export default function App() {
         triggerHaptic(12);
         setPulseTick((t) => t + 1);
       }
-      if (toastMsg) showToast(toastMsg);
+      if (toastMsg) showToast(toastMsg, Boolean(labelToSave));
     },
-    [showToast]
+    [pushUndoSnapshot, showToast]
   );
 
   // Capped Action Handlers
@@ -482,6 +534,10 @@ export default function App() {
           const prevCalBurn = Number(today.calBurn || 0);
           const nextCalBurn =
             data.calBurn != null && Number(data.calBurn) > 0 ? Number(data.calBurn) : null;
+          const nextCalTotalBurn =
+            data.calTotalBurn != null && Number(data.calTotalBurn) > 0
+              ? Number(data.calTotalBurn)
+              : null;
           const nextCalIn =
             data.calIn != null && Number(data.calIn) > 0 ? Number(data.calIn) : null;
           const nextKm = data.km != null && Number(data.km) > 0 ? Number(data.km) : null;
@@ -513,9 +569,23 @@ export default function App() {
 
           const got: string[] = [];
           if (nextCalBurn !== null) got.push(`${nextCalBurn.toLocaleString()} active kcal`);
+          if (nextCalTotalBurn !== null)
+            got.push(`${nextCalTotalBurn.toLocaleString()} total kcal`);
           if (nextCalIn !== null) got.push(`${nextCalIn.toLocaleString()} kcal in`);
           if (nextKm !== null) got.push(`${nextKm.toFixed(1)} km run`);
           if (nextKg !== null) got.push(`${nextKg.toFixed(1)} kg`);
+
+          const hasAnySyncUpdates =
+            nextCalBurn !== null ||
+            nextCalTotalBurn !== null ||
+            nextCalIn !== null ||
+            nextKm !== null ||
+            nextKg !== null ||
+            Object.keys(recentRunKm).length > 0;
+
+          if (hasAnySyncUpdates) {
+            pushUndoSnapshot('Garmin sync');
+          }
 
           setStore((prev) => {
             const nextDays: Record<string, DayRecord> = { ...prev.days };
@@ -523,6 +593,7 @@ export default function App() {
               ...(nextDays[keyToday] || createEmptyDay()),
             };
             if (nextCalBurn !== null) curToday.calBurn = nextCalBurn;
+            if (nextCalTotalBurn !== null) curToday.calTotalBurn = nextCalTotalBurn;
             if (nextCalIn !== null) curToday.calIn = nextCalIn;
             if (nextKm !== null) curToday.km = nextKm;
             curToday.summary = buildDaySummary(curToday);
@@ -557,9 +628,12 @@ export default function App() {
             triggerHaptic(12);
             setPulseTick((t) => t + 1);
             spawnPop(`+${gainedXp} XP Garmin`, 'warm');
-            showToast(`Garmin synced · +${gainedXp} XP`);
+            showToast(`Garmin synced · +${gainedXp} XP`, hasAnySyncUpdates);
           } else {
-            showToast(got.length ? `Garmin synced: ${got.join(' · ')}` : summary);
+            showToast(
+              got.length ? `Garmin synced: ${got.join(' · ')}` : summary,
+              hasAnySyncUpdates
+            );
           }
         } else {
           const baseErr =
@@ -579,7 +653,7 @@ export default function App() {
         setGarminSyncing(false);
       }
     },
-    [effectiveLevel, showToast, spawnPop, store.garminKey, today.calBurn]
+    [effectiveLevel, pushUndoSnapshot, showToast, spawnPop, store.garminKey, today.calBurn]
   );
 
   const todayFormatted = useMemo(
@@ -608,9 +682,9 @@ export default function App() {
 
         <FxOverlay pops={pops} bursts={bursts} />
 
-        {/* Animated Toast Notification */}
+        {/* Animated Toast Notification with Inline Undo */}
         <AnimatePresence>
-          {toast && (
+          {toastState && (
             <motion.div
               key="xp-toast"
               role="status"
@@ -618,9 +692,19 @@ export default function App() {
               animate={{ opacity: 1, y: 0, scale: 1 }}
               exit={{ opacity: 0, y: -16, scale: 0.94 }}
               transition={{ type: 'spring', stiffness: 460, damping: 30 }}
-              className="fixed top-4 left-1/2 z-50 max-w-[calc(100vw-32px)] -translate-x-1/2 truncate rounded-full bg-gradient-to-r from-[var(--accent-2)] to-[var(--accent)] px-5 py-2.5 text-xs font-extrabold text-[#05111f] shadow-lg"
+              className="fixed top-4 left-1/2 z-50 flex max-w-[calc(100vw-24px)] -translate-x-1/2 items-center gap-2.5 rounded-full bg-gradient-to-r from-[var(--accent-2)] to-[var(--accent)] py-2 pr-3 pl-4 text-xs font-extrabold text-[#05111f] shadow-lg"
             >
-              {toast}
+              <span className="truncate">{toastState.msg}</span>
+              {toastState.undoable && undoStack.length > 0 && (
+                <button
+                  type="button"
+                  onClick={handleUndo}
+                  className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#05111f]/18 px-2.5 py-1 text-[11px] font-extrabold text-[#05111f] transition-colors hover:bg-[#05111f]/28 active:scale-95"
+                >
+                  <Undo2 className="h-3 w-3" />
+                  Undo
+                </button>
+              )}
             </motion.div>
           )}
         </AnimatePresence>
@@ -651,7 +735,7 @@ export default function App() {
             >
               <span>Momentum</span>
               <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
-                1.3
+                1.4.1
               </span>
             </motion.button>
 
@@ -688,13 +772,37 @@ export default function App() {
               </span>
               <motion.button
                 type="button"
+                whileTap={undoStack.length > 0 ? { scale: 0.88 } : undefined}
+                disabled={undoStack.length === 0}
+                onClick={handleUndo}
+                aria-label={
+                  undoStack.length > 0
+                    ? `Undo last action: ${undoStack[undoStack.length - 1].label}`
+                    : 'Nothing to undo'
+                }
+                title={
+                  undoStack.length > 0
+                    ? `Undo: ${undoStack[undoStack.length - 1].label}`
+                    : 'Undo last action'
+                }
+                className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] text-[var(--text)] transition-opacity hover:bg-[var(--surface-hover)] disabled:cursor-not-allowed disabled:opacity-35"
+              >
+                <Undo2 className="h-4 w-4" />
+              </motion.button>
+              <motion.button
+                type="button"
                 whileTap={{ scale: 0.88, rotate: 20 }}
                 aria-label="Toggle Light or Dark theme"
                 onClick={() => {
                   triggerHaptic(8);
                   setStore((p) => ({
                     ...p,
-                    theme: p.theme === 'light' ? 'dark' : 'light',
+                    theme:
+                      p.theme === 'light'
+                        ? effectiveLevel >= THEME_UNLOCK_LEVELS[lastDarkThemeRef.current]
+                          ? lastDarkThemeRef.current
+                          : 'dark'
+                        : 'light',
                   }));
                 }}
                 className="grid h-10 w-10 place-items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] text-[var(--text)] hover:bg-[var(--surface-hover)]"
@@ -735,6 +843,8 @@ export default function App() {
               isSimulating={isSimulating}
               realLevel={realLevel}
               pulseTick={pulseTick}
+              activeTheme={resolvedTheme}
+              todayActiveCalBurn={today.calBurn}
               onOpenRoadmap={() => navigateTo('roadmap')}
               onExitSimulator={() =>
                 setStore((p) => ({ ...p, simulatorLevel: null }))
@@ -888,7 +998,9 @@ export default function App() {
                     }}
                     onSetTheme={(theme: ThemeMode) => {
                       setStore((p) => ({ ...p, theme }));
-                      showToast(`Theme set to ${theme}`);
+                      showToast(
+                        `Theme set to ${theme.charAt(0).toUpperCase() + theme.slice(1)}`
+                      );
                     }}
                     onSaveGoals={(goals: MomentumGoals) => {
                       setStore((p) => ({ ...p, goals }));
@@ -960,23 +1072,41 @@ export default function App() {
           open={healthModal.open}
           title={healthModal.title}
           initialBurn={today.calBurn}
+          initialTotalBurn={today.calTotalBurn}
           initialIn={today.calIn}
           initialKm={today.km}
           initialKg={store.goals.kg}
           onClose={() => setHealthModal((m) => ({ ...m, open: false }))}
-          onSave={({ burn, calIn, km, kg }) => {
-            updateToday(
-              (d) => {
-                d.calBurn = burn;
-                d.calIn = calIn;
-                d.km = km;
-              },
-              'Fitness metrics saved',
-              effectiveLevel >= 15 && burn > today.calBurn
-            );
-            if (kg > 0) {
-              setStore((p) => ({ ...p, goals: { ...p.goals, kg } }));
+          onSave={({ burn, totalBurn, calIn, km, kg }) => {
+            const key = todayKey();
+            pushUndoSnapshot('Fitness metrics saved');
+            setStore((prev) => {
+              const existing = prev.days[key]
+                ? {
+                    ...prev.days[key],
+                    grats: [...prev.days[key].grats],
+                    plans: prev.days[key].plans.map((p) => ({ ...p })),
+                  }
+                : createEmptyDay();
+              existing.calBurn = burn;
+              existing.calTotalBurn = totalBurn;
+              existing.calIn = calIn;
+              existing.km = km;
+              existing.summary = buildDaySummary(existing);
+              return {
+                ...prev,
+                days: {
+                  ...prev.days,
+                  [key]: existing,
+                },
+                goals: kg > 0 ? { ...prev.goals, kg } : prev.goals,
+              };
+            });
+            if (effectiveLevel >= 15 && burn > today.calBurn) {
+              triggerHaptic(12);
+              setPulseTick((t) => t + 1);
             }
+            showToast('Fitness metrics saved', true);
             setHealthModal((m) => ({ ...m, open: false }));
           }}
         />
@@ -993,6 +1123,7 @@ export default function App() {
           onClose={() => setResetModalOpen(false)}
           onConfirm={() => {
             setStore((p) => ({ ...p, days: {}, simulatorLevel: null }));
+            setUndoStack([]);
             prevRealLevelRef.current = 1;
             setResetModalOpen(false);
             navigateTo('today');

@@ -60,6 +60,7 @@ export function createEmptyDay(): DayRecord {
     gratitudeLootDone: false,
     gratitudeLootNote: '',
     calBurn: 0,
+    calTotalBurn: 0,
     calIn: 0,
     km: 0,
     cad: 0,
@@ -97,6 +98,7 @@ function normalizeDay(raw: Partial<DayRecord> | undefined): DayRecord {
     focusMin,
     focusBlocks,
     calBurn: Number(raw.calBurn || 0),
+    calTotalBurn: Number(raw.calTotalBurn || 0),
     calIn: Number(raw.calIn || 0),
     km: Number(raw.km || 0),
     cad: Number(raw.cad || 0),
@@ -142,8 +144,16 @@ export function loadStore(): MomentumStore {
         migratedDays[k] = normalizeDay(v as Partial<DayRecord>);
       }
     }
-    const theme: ThemeMode =
-      raw.theme === 'light' || raw.theme === 'obsidian' ? raw.theme : 'dark';
+    const validThemes: ThemeMode[] = [
+      'dark',
+      'light',
+      'bronze',
+      'silver',
+      'gold',
+      'diamond',
+      'obsidian',
+    ];
+    const theme: ThemeMode = validThemes.includes(raw.theme) ? raw.theme : 'dark';
 
     return {
       version: 14,

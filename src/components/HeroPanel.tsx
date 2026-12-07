@@ -1,8 +1,16 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Crown, Flame, Footprints, RotateCcw, Sparkles, Zap } from 'lucide-react';
-import type { AppView, DayXpBreakdown, LevelProgress, Pillar, RoadmapMilestone } from '../lib/types';
+import type {
+  AppView,
+  DayXpBreakdown,
+  LevelProgress,
+  Pillar,
+  RoadmapMilestone,
+  ThemeMode,
+} from '../lib/types';
 import { MAX_XP, PILLAR_META } from '../lib/xpEngine';
+import { ROADMAP_MILESTONES } from '../lib/roadmapData';
 import { AnimatedNumber } from './FxOverlay';
 
 interface HeroPanelProps {
@@ -14,6 +22,8 @@ interface HeroPanelProps {
   isSimulating: boolean;
   realLevel: number;
   pulseTick: number;
+  activeTheme: ThemeMode;
+  todayActiveCalBurn: number;
   onOpenRoadmap: () => void;
   onExitSimulator: () => void;
   onSwitchView: (view: AppView) => void;
@@ -21,6 +31,31 @@ interface HeroPanelProps {
 
 const RING_RADIUS = 84;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
+
+const THEME_RING_STOPS: Partial<
+  Record<ThemeMode, { stops: [string, string, string]; glow: string }>
+> = {
+  bronze: {
+    stops: ['#ffe2c6', '#e68c4c', '#9c4c1b'],
+    glow: 'radial-gradient(circle, rgba(242, 156, 94, 0.42) 0%, transparent 72%)',
+  },
+  silver: {
+    stops: ['#ffffff', '#cbd5e1', '#64748b'],
+    glow: 'radial-gradient(circle, rgba(241, 245, 249, 0.38) 0%, transparent 72%)',
+  },
+  gold: {
+    stops: ['#fffbeb', '#fde047', '#ca8a04'],
+    glow: 'radial-gradient(circle, rgba(253, 224, 71, 0.46) 0%, transparent 72%)',
+  },
+  diamond: {
+    stops: ['#ffffff', '#7dd3fc', '#c4b5fd'],
+    glow: 'radial-gradient(circle, rgba(165, 243, 252, 0.44) 0%, transparent 72%)',
+  },
+  obsidian: {
+    stops: ['#fde68a', '#d4a63a', '#78350f'],
+    glow: 'radial-gradient(circle, rgba(229, 184, 75, 0.28) 0%, transparent 72%)',
+  },
+};
 
 export const HeroPanel: React.FC<HeroPanelProps> = ({
   progress,
@@ -31,12 +66,16 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
   isSimulating,
   realLevel,
   pulseTick,
+  activeTheme,
+  todayActiveCalBurn,
   onOpenRoadmap,
   onExitSimulator,
 }) => {
   const isLegend = progress.level >= 26;
   const isCentury = progress.level >= 50;
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress.progressRatio);
+  const customRing = THEME_RING_STOPS[activeTheme];
+  const calAction = todayBreakdown.actions.find((a) => a.id === 'calories');
 
   const nextUnlockXpRemaining = nextUnlock
     ? Math.max(0, nextUnlock.xpRequired - progress.totalXp)
@@ -89,7 +128,9 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
             aria-hidden="true"
             className="animate-ring-breathe pointer-events-none absolute inset-4 rounded-full"
             style={{
-              background: isLegend
+              background: customRing
+                ? customRing.glow
+                : isLegend
                 ? 'radial-gradient(circle, rgba(251, 191, 36, 0.3) 0%, transparent 72%)'
                 : 'radial-gradient(circle, var(--ring-glow) 0%, transparent 72%)',
             }}
@@ -102,7 +143,13 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
           >
             <defs>
               <linearGradient id="momentumRingGrad" x1="0%" y1="0%" x2="100%" y2="100%">
-                {isLegend ? (
+                {customRing ? (
+                  <>
+                    <stop offset="0%" stopColor={customRing.stops[0]} />
+                    <stop offset="50%" stopColor={customRing.stops[1]} />
+                    <stop offset="100%" stopColor={customRing.stops[2]} />
+                  </>
+                ) : isLegend ? (
                   <>
                     <stop offset="0%" stopColor="#fde68a" />
                     <stop offset="50%" stopColor="#fbbf24" />
@@ -286,7 +333,7 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
                 Level 50 · Hall of Momentum
               </div>
               <div className="text-sm font-semibold text-[var(--text)]">
-                All 32 Roadmap Unlocks Complete
+                All {ROADMAP_MILESTONES.length} Roadmap Unlocks Complete
               </div>
             </div>
             <Crown className="h-5 w-5 shrink-0 text-[var(--warm)]" />
@@ -328,6 +375,13 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
                       }}
                     />
                   </div>
+                  {p === 'fitness' && todayActiveCalBurn > 0 && (
+                    <div className="font-mono-num truncate text-[10px] text-[var(--muted)]">
+                      {progress.level >= 15
+                        ? `${todayActiveCalBurn.toLocaleString()} active kcal · +${calAction?.xpEarned ?? 0} XP`
+                        : `${todayActiveCalBurn.toLocaleString()} active kcal · XP at Lvl 15`}
+                    </div>
+                  )}
                 </div>
               );
             })}

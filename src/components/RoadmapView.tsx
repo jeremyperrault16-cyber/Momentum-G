@@ -68,7 +68,7 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
         <div className="flex flex-wrap items-baseline justify-between gap-2">
           <div>
             <h2 className="text-lg font-extrabold text-[var(--text)]">
-              32-Level Unlock Roadmap
+              Unlock Roadmap
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
               Progressive 15,000 XP curve · {unlockedCount} of {ROADMAP_MILESTONES.length} unlocked

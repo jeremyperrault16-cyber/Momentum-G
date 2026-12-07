@@ -472,7 +472,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         <div className="grid grid-cols-2 gap-3">
           <button
             type="button"
-            onClick={() => onOpenHealthModal('Log Calories Out')}
+            onClick={() => onOpenHealthModal('Log Active Burn')}
             className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
           >
             <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
@@ -498,33 +498,94 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onOpenHealthModal('Log Calories In')}
-            className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
-          >
-            <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
-              <circle cx="50" cy="50" r="38" fill="none" stroke="var(--track)" strokeWidth="12" />
-              <circle
-                cx="50"
-                cy="50"
-                r="38"
-                fill="none"
-                stroke="var(--accent-2)"
-                strokeWidth="12"
-                strokeLinecap="round"
-                strokeDasharray="238.8"
-                strokeDashoffset={(238.8 * (1 - Math.min(1, inPct / 100))).toFixed(2)}
-                className="transition-[stroke-dashoffset] duration-700 ease-out"
-              />
-            </svg>
-            <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
-              {inPct}% Cal In
-            </div>
-            <div className="font-mono-num text-xs text-[var(--muted)]">
-              {today.calIn.toLocaleString()} / {inGoal.toLocaleString()} kcal
-            </div>
-          </button>
+          {(() => {
+            const calInVal = Number(today.calIn || 0);
+            const totalSpent = Number(today.calTotalBurn || 0);
+            const balanceScale = Math.max(calInVal, totalSpent, inGoal, 1);
+            const outerRatio = Math.min(1, calInVal / balanceScale);
+            const innerRatio = Math.min(1, totalSpent / balanceScale);
+            const netKcal = Math.round(calInVal - totalSpent);
+            const hasTotalSpent = totalSpent > 0;
+            return (
+              <button
+                type="button"
+                onClick={() => onOpenHealthModal('Calories In & Total Spent')}
+                className="momentum-surface flex flex-col items-center rounded-2xl px-3 py-4 text-center transition-all hover:bg-[var(--surface-hover)] active:scale-[0.98]"
+              >
+                <svg className="h-[82px] w-[82px] -rotate-90 overflow-visible" viewBox="0 0 100 100">
+                  {/* Outer Ring: Calories In */}
+                  <circle cx="50" cy="50" r="39" fill="none" stroke="var(--track)" strokeWidth="9.5" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="39"
+                    fill="none"
+                    stroke="var(--accent-2)"
+                    strokeWidth="9.5"
+                    strokeLinecap="round"
+                    strokeDasharray="245.04"
+                    strokeDashoffset={(245.04 * (1 - outerRatio)).toFixed(2)}
+                    className="transition-[stroke-dashoffset] duration-700 ease-out"
+                  />
+                  {/* Inner Ring: Total Calories Spent (BMR + Active) */}
+                  <circle cx="50" cy="50" r="26" fill="none" stroke="var(--track)" strokeWidth="8.5" />
+                  <circle
+                    cx="50"
+                    cy="50"
+                    r="26"
+                    fill="none"
+                    stroke="var(--accent)"
+                    strokeWidth="8.5"
+                    strokeLinecap="round"
+                    strokeDasharray="163.36"
+                    strokeDashoffset={(163.36 * (1 - innerRatio)).toFixed(2)}
+                    className="transition-[stroke-dashoffset] duration-700 ease-out"
+                  />
+                </svg>
+                {hasTotalSpent ? (
+                  <>
+                    <div
+                      className="font-mono-num mt-2 text-sm font-bold"
+                      style={{ color: netKcal <= 0 ? 'var(--accent-2)' : 'var(--warm)' }}
+                    >
+                      {netKcal > 0
+                        ? `+${netKcal.toLocaleString()} kcal`
+                        : `${netKcal.toLocaleString()} kcal`}{' '}
+                      <span className="text-[11px] font-semibold opacity-85">
+                        {netKcal <= 0 ? 'net' : 'over'}
+                      </span>
+                    </div>
+                    <div className="font-mono-num mt-0.5 flex items-center justify-center gap-1.5 text-[11px] text-[var(--muted)]">
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: 'var(--accent-2)' }}
+                        />
+                        {calInVal.toLocaleString()}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="inline-flex items-center gap-1">
+                        <span
+                          className="h-1.5 w-1.5 rounded-full"
+                          style={{ backgroundColor: 'var(--accent)' }}
+                        />
+                        {totalSpent.toLocaleString()}
+                      </span>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="font-mono-num mt-2 text-sm font-bold text-[var(--text)]">
+                      {inPct}% Cal In
+                    </div>
+                    <div className="font-mono-num text-xs text-[var(--muted)]">
+                      {calInVal.toLocaleString()} / {inGoal.toLocaleString()} kcal
+                    </div>
+                  </>
+                )}
+              </button>
+            );
+          })()}
         </div>
 
         <button

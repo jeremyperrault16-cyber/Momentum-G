@@ -7,6 +7,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Gem,
   Lock,
   Moon,
   RefreshCw,
@@ -16,14 +17,16 @@ import {
   Trash2,
   Watch,
 } from 'lucide-react';
-import type {
-  GarminSyncDebug,
-  MomentumGoals,
-  MomentumStore,
-  ReminderTimes,
-  ThemeMode,
+import {
+  THEME_UNLOCK_LEVELS,
+  type GarminSyncDebug,
+  type MomentumGoals,
+  type MomentumStore,
+  type ReminderTimes,
+  type ThemeMode,
 } from '../lib/types';
 import { MAX_LEVEL, xpForLevel } from '../lib/xpEngine';
+import { ROADMAP_MILESTONES } from '../lib/roadmapData';
 import { usePWAInstall } from '../lib/usePWA';
 
 interface SettingsViewProps {
@@ -44,7 +47,75 @@ interface SettingsViewProps {
   onToast: (msg: string) => void;
 }
 
-const SIM_PRESETS = [1, 2, 3, 6, 14, 15, 22, 26, 33, 42, 45, 50];
+const SIM_PRESETS = [1, 3, 6, 11, 14, 15, 21, 31, 33, 41, 45, 50];
+
+interface ThemeOptionMeta {
+  id: ThemeMode;
+  label: string;
+  subtitle: string;
+  swatch: string;
+  borderGlow: string;
+  icon: 'moon' | 'sun' | 'metal' | 'diamond' | 'crown';
+}
+
+const THEME_OPTIONS: ThemeOptionMeta[] = [
+  {
+    id: 'dark',
+    label: 'Dark',
+    subtitle: 'Lvl 1',
+    swatch: 'linear-gradient(135deg, #0f172a 0%, #38bdf8 55%, #34d399 100%)',
+    borderGlow: 'rgba(56, 189, 248, 0.48)',
+    icon: 'moon',
+  },
+  {
+    id: 'light',
+    label: 'Light',
+    subtitle: 'Lvl 1',
+    swatch: 'linear-gradient(135deg, #f8fafc 0%, #e0f2fe 55%, #0284c7 100%)',
+    borderGlow: 'rgba(2, 132, 199, 0.45)',
+    icon: 'sun',
+  },
+  {
+    id: 'bronze',
+    label: 'Bronze',
+    subtitle: 'Lvl 11',
+    swatch: 'linear-gradient(135deg, #4b2310 0%, #d97a3e 42%, #ffdfbe 68%, #9c4a1a 100%)',
+    borderGlow: 'rgba(246, 178, 126, 0.65)',
+    icon: 'metal',
+  },
+  {
+    id: 'silver',
+    label: 'Silver',
+    subtitle: 'Lvl 21',
+    swatch: 'linear-gradient(135deg, #283244 0%, #cbd5e1 44%, #ffffff 68%, #64748b 100%)',
+    borderGlow: 'rgba(241, 245, 249, 0.65)',
+    icon: 'metal',
+  },
+  {
+    id: 'gold',
+    label: 'Gold',
+    subtitle: 'Lvl 31',
+    swatch: 'linear-gradient(135deg, #9a6b08 0%, #facc15 42%, #fffbeb 68%, #ca8a04 100%)',
+    borderGlow: 'rgba(254, 240, 138, 0.72)',
+    icon: 'metal',
+  },
+  {
+    id: 'diamond',
+    label: 'Diamond',
+    subtitle: 'Lvl 41',
+    swatch: 'linear-gradient(135deg, #0c2b4a 0%, #67e8f9 40%, #ffffff 66%, #c4b5fd 100%)',
+    borderGlow: 'rgba(186, 236, 255, 0.72)',
+    icon: 'diamond',
+  },
+  {
+    id: 'obsidian',
+    label: 'Obsidian',
+    subtitle: 'Lvl 50',
+    swatch: 'linear-gradient(135deg, #040406 0%, #1b1b22 52%, #3a3428 82%, #d4a63a 100%)',
+    borderGlow: 'rgba(229, 184, 75, 0.55)',
+    icon: 'crown',
+  },
+];
 
 interface GoalsTextDraft {
   cad: string;
@@ -162,7 +233,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               Level & XP Simulator
             </h2>
             <p className="mt-0.5 text-xs text-[var(--muted)]">
-              Preview any level (1–50) and test all 32 roadmap unlocks without altering your real logs.
+              Preview any level (1–50) and test all {ROADMAP_MILESTONES.length} roadmap unlocks without altering your real logs.
             </p>
           </div>
           {isSimulating && (
@@ -228,49 +299,68 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </section>
 
-      {/* 2. APPEARANCE & LEVEL 50 CENTURY CLUB OBSIDIAN THEME */}
+      {/* 2. APPEARANCE & UNLOCKABLE METALLIC THEMES */}
       <section className="space-y-3 border-b border-[var(--border)] pb-6">
-        <h2 className="text-base font-bold text-[var(--text)]">Appearance & Theme</h2>
-        <div className="grid grid-cols-3 gap-2">
-          <button
-            type="button"
-            onClick={() => onSetTheme('dark')}
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border text-xs font-semibold transition-colors ${
-              store.theme === 'dark'
-                ? 'border-[var(--accent)] bg-[var(--surface-strong)] text-[var(--text)]'
-                : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--muted)]'
-            }`}
-          >
-            <Moon className="h-4 w-4" />
-            Dark
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSetTheme('light')}
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border text-xs font-semibold transition-colors ${
-              store.theme === 'light'
-                ? 'border-[var(--accent)] bg-[var(--surface-strong)] text-[var(--text)]'
-                : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--muted)]'
-            }`}
-          >
-            <Sun className="h-4 w-4" />
-            Light
-          </button>
-
-          <button
-            type="button"
-            disabled={activeLevel < 50}
-            onClick={() => onSetTheme('obsidian')}
-            className={`flex min-h-[54px] flex-col items-center justify-center gap-1 rounded-2xl border text-xs font-semibold transition-colors disabled:opacity-45 ${
-              store.theme === 'obsidian'
-                ? 'border-[var(--warm)] bg-amber-500/15 text-[var(--warm)]'
-                : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--muted)]'
-            }`}
-          >
-            {activeLevel >= 50 ? <Crown className="h-4 w-4 text-[var(--warm)]" /> : <Lock className="h-4 w-4" />}
-            {activeLevel >= 50 ? 'Obsidian' : 'Lvl 50'}
-          </button>
+        <div className="flex items-baseline justify-between gap-2">
+          <h2 className="text-base font-bold text-[var(--text)]">Appearance & Themes</h2>
+          <span className="font-mono-num text-[11px] text-[var(--muted)]">
+            Lvl 11 · 21 · 31 · 41 · 50
+          </span>
+        </div>
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+          {THEME_OPTIONS.map((opt) => {
+            const reqLevel = THEME_UNLOCK_LEVELS[opt.id];
+            const unlocked = activeLevel >= reqLevel;
+            const selected = store.theme === opt.id;
+            return (
+              <button
+                key={opt.id}
+                type="button"
+                disabled={!unlocked}
+                onClick={() => onSetTheme(opt.id)}
+                className={`group flex min-h-[62px] items-center gap-3 rounded-2xl border px-3 py-2.5 text-left transition-all active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 ${
+                  selected
+                    ? 'bg-[var(--surface-strong)] text-[var(--text)] shadow-sm'
+                    : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--text)]'
+                }`}
+                style={
+                  selected
+                    ? {
+                        borderColor: opt.borderGlow,
+                        boxShadow: `0 0 0 1px ${opt.borderGlow}, 0 8px 22px -12px ${opt.borderGlow}`,
+                      }
+                    : undefined
+                }
+              >
+                <span
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-white/15 shadow-inner"
+                  style={{ background: opt.swatch }}
+                >
+                  {!unlocked ? (
+                    <Lock className="h-3.5 w-3.5 text-white drop-shadow" />
+                  ) : opt.icon === 'moon' ? (
+                    <Moon className="h-4 w-4 text-white drop-shadow" />
+                  ) : opt.icon === 'sun' ? (
+                    <Sun className="h-4 w-4 text-sky-900" />
+                  ) : opt.icon === 'diamond' ? (
+                    <Gem className="h-4 w-4 text-slate-950/90 drop-shadow-sm" />
+                  ) : opt.icon === 'crown' ? (
+                    <Crown className="h-4 w-4 text-amber-300 drop-shadow" />
+                  ) : (
+                    <span className="h-2.5 w-2.5 rounded-full bg-white/85 shadow" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate text-xs font-bold text-[var(--text)]">
+                    {opt.label}
+                  </div>
+                  <div className="font-mono-num text-[10.5px] text-[var(--muted)]">
+                    {unlocked ? (selected ? 'Active' : opt.subtitle) : `Unlock ${opt.subtitle}`}
+                  </div>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 
@@ -495,7 +585,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </h2>
         <p className="text-xs text-[var(--muted)]">
           Manual sync only — tap Sync Garmin Now (or Garmin Sync on Today) to pull Active Calories,
-          Calories In, Running km, and your latest weight.
+          Total Calories Spent, Calories In, Running km, and your latest weight.
         </p>
         <div className="relative">
           <input
