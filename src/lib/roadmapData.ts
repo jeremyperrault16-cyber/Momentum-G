@@ -164,7 +164,8 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     xpRequired: xpForLevel(22),
     type: 'New Feature',
     title: 'Custom XP Action Builder',
-    description: 'Create 1 personalized daily habit key (max 25 XP per day).',
+    description: 'Create 1 personalized daily habit key for any pillar (+25 XP/day fixed).',
+    dailyXpBoost: 25,
     viewTarget: 'today',
   },
   {
@@ -266,7 +267,7 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     xpRequired: xpForLevel(41),
     type: 'New Feature',
     title: 'Diamond Prism Theme',
-    description: 'Unlocks the dark-luxury Crystalline Diamond & Sapphire-Onyx theme in Setup.',
+    description: 'Unlocks the Clear Crystal Diamond & Prismatic Glass theme with shiny diamond logos in Setup.',
     viewTarget: 'settings',
   },
   {
@@ -290,7 +291,7 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     xpRequired: xpForLevel(45),
     type: 'New Feature',
     title: 'Under-Budget Day Bonus',
-    description: 'Claim +30 XP/day for staying within your daily CAD budget (unlocks 365 XP/day max).',
+    description: 'Claim +30 XP/day for staying within your daily CAD budget (unlocks 390 XP/day max).',
     pillar: 'finance',
     dailyXpBoost: 30,
     viewTarget: 'today',
@@ -583,7 +584,7 @@ export function computeLifetimeAggregates(
   const dayXpMap: Record<string, number> = {};
 
   for (const [date, d] of entries) {
-    const bd = calcDayXPBreakdown(d, activeLevel, limit, store.customAction.xp);
+    const bd = calcDayXPBreakdown(d, activeLevel, limit, store.customAction.pillar);
     dayXpMap[date] = bd.totalXp;
 
     if (bd.totalXp > 0 || d.cad > 0 || d.km > 0 || d.calBurn > 0) {
@@ -688,7 +689,7 @@ export function computeLifetimeAggregates(
     const key = dateOffset(-i);
     const d = store.days[key];
     if (d) {
-      const bd = calcDayXPBreakdown(d, activeLevel, limit, store.customAction.xp);
+      const bd = calcDayXPBreakdown(d, activeLevel, limit, store.customAction.pillar);
       (['finance', 'fitness', 'mindfulness', 'focus'] as Pillar[]).forEach((p) => {
         if (bd.pillars[p].earnedXp > 0) last30dPillarActiveDays[p]++;
       });

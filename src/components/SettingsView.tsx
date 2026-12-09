@@ -30,6 +30,7 @@ import {
 import { MAX_LEVEL, xpForLevel } from '../lib/xpEngine';
 import { ROADMAP_MILESTONES } from '../lib/roadmapData';
 import { usePWAInstall } from '../lib/usePWA';
+import diamondGemImg from '../assets/images/diamond_gem_icon_1796783672447.jpg';
 
 interface SettingsViewProps {
   store: MomentumStore;
@@ -107,8 +108,8 @@ const THEME_OPTIONS: ThemeOptionMeta[] = [
     id: 'diamond',
     label: 'Diamond',
     subtitle: 'Lvl 41',
-    swatch: 'linear-gradient(135deg, #0c2b4a 0%, #67e8f9 40%, #ffffff 66%, #c4b5fd 100%)',
-    borderGlow: 'rgba(186, 236, 255, 0.72)',
+    swatch: 'linear-gradient(135deg, #ffffff 0%, #bae6fd 44%, #e0e7ff 74%, #38bdf8 100%)',
+    borderGlow: 'rgba(56, 189, 248, 0.65)',
     icon: 'diamond',
   },
   {
@@ -449,7 +450,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   ) : opt.icon === 'sun' ? (
                     <Sun className="h-4 w-4 text-sky-900" />
                   ) : opt.icon === 'diamond' ? (
-                    <Gem className="h-4 w-4 text-slate-950/90 drop-shadow-sm" />
+                    selected ? (
+                      <img
+                        src={diamondGemImg}
+                        alt=""
+                        aria-hidden="true"
+                        className="h-6 w-6 object-contain mix-blend-multiply drop-shadow-[0_1px_4px_rgba(14,165,233,0.45)]"
+                      />
+                    ) : (
+                      <Gem className="h-4 w-4 text-sky-900 drop-shadow-sm" />
+                    )
                   ) : opt.icon === 'crown' ? (
                     <Crown className="h-4 w-4 text-amber-300 drop-shadow" />
                   ) : (
@@ -715,13 +725,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
       {/* 6. GARMIN CONNECT SYNC */}
       <section className="space-y-3 border-b border-[var(--border)] pb-6">
-        <h2 className="flex items-center gap-2 text-base font-bold text-[var(--text)]">
-          <Watch className="h-4 w-4 text-[var(--accent-2)]" />
-          Garmin Connect Sync
-        </h2>
+        <div className="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 className="flex items-center gap-2 text-base font-bold text-[var(--text)]">
+            <Watch className="h-4 w-4 text-[var(--accent-2)]" />
+            Garmin Connect Sync
+          </h2>
+          {store.lastGarminSyncAt > 0 && (
+            <span className="font-mono-num text-[11px] text-[var(--muted)]">
+              Last sync:{' '}
+              {new Date(store.lastGarminSyncAt).toLocaleTimeString([], {
+                hour: 'numeric',
+                minute: '2-digit',
+              })}
+            </span>
+          )}
+        </div>
         <p className="text-xs text-[var(--muted)]">
-          Manual sync only — tap Sync Garmin Now (or Garmin Sync on Today) to pull Active Calories,
-          Total Calories Spent, Calories In, Running km, and your latest weight.
+          Auto-syncs every 2 hours when open plus a final 23:59 daily sync to capture Active
+          Calories, Total Calories Spent, Calories In, Running km, and weight. Tap Sync Garmin Now
+          anytime for an immediate refresh.
         </p>
         <div className="relative">
           <input

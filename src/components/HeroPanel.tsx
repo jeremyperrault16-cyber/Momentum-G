@@ -12,6 +12,7 @@ import type {
 import { MAX_XP, PILLAR_META } from '../lib/xpEngine';
 import { ROADMAP_MILESTONES } from '../lib/roadmapData';
 import { AnimatedNumber } from './FxOverlay';
+import diamondBrilliantImg from '../assets/images/diamond_logo_emblem_1796783658679.jpg';
 
 interface HeroPanelProps {
   progress: LevelProgress;
@@ -49,8 +50,8 @@ const THEME_RING_STOPS: Partial<
     glow: 'radial-gradient(circle, rgba(253, 224, 71, 0.46) 0%, transparent 72%)',
   },
   diamond: {
-    stops: ['#ffffff', '#7dd3fc', '#c4b5fd'],
-    glow: 'radial-gradient(circle, rgba(165, 243, 252, 0.44) 0%, transparent 72%)',
+    stops: ['#0284c7', '#22d3ee', '#7c3aed'],
+    glow: 'radial-gradient(circle, rgba(56, 189, 248, 0.30) 0%, transparent 72%)',
   },
   obsidian: {
     stops: ['#fde68a', '#d4a63a', '#78350f'],
@@ -209,7 +210,21 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
               className="flex items-center gap-1 text-[11px] font-semibold tracking-wide"
               style={{ color: isLegend ? 'var(--warm)' : 'var(--accent-2)' }}
             >
-              {isCentury ? (
+              {activeTheme === 'diamond' ? (
+                <>
+                  <img
+                    src={diamondBrilliantImg}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-4 w-4 rounded-full object-cover mix-blend-multiply drop-shadow-[0_1px_4px_rgba(14,165,233,0.4)]"
+                  />
+                  {isCentury
+                    ? 'Century Club'
+                    : isLegend
+                      ? 'Momentum Legend'
+                      : 'Lifelong Level'}
+                </>
+              ) : isCentury ? (
                 <>
                   <Crown className="h-3.5 w-3.5" /> Century Club
                 </>

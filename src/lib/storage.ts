@@ -1,4 +1,4 @@
-import type { DayRecord, MomentumStore, ThemeMode } from './types';
+import type { DayRecord, MomentumStore, Pillar, ThemeMode } from './types';
 
 export const STORE_KEY = 'momentum_v13_store';
 
@@ -80,11 +80,11 @@ function normalizeDay(raw: Partial<DayRecord> | undefined): DayRecord {
   const pushupSets =
     typeof raw.pushupSets === 'number'
       ? raw.pushupSets
-      : Math.min(5, Math.floor(pushups / 10));
+      : Math.min(6, Math.floor(pushups / 10));
   const focusBlocks =
     typeof raw.focusBlocks === 'number'
       ? raw.focusBlocks
-      : Math.min(5, Math.floor(focusMin / 15));
+      : Math.min(4, Math.floor(focusMin / 15));
 
   return {
     ...base,
@@ -125,10 +125,12 @@ export function createDefaultStore(): MomentumStore {
       night: '21:00',
     },
     garminKey: '',
+    lastGarminSyncAt: 0,
     theme: 'dark',
     customAction: {
       label: 'Read 10 Pages',
-      xp: 15,
+      xp: 25,
+      pillar: 'focus',
     },
     simulatorLevel: null,
     sideQuestDeck: {
@@ -162,6 +164,10 @@ export function loadStore(): MomentumStore {
       'obsidian',
     ];
     const theme: ThemeMode = validThemes.includes(raw.theme) ? raw.theme : 'dark';
+    const validPillars: Pillar[] = ['finance', 'fitness', 'mindfulness', 'focus'];
+    const customPillar: Pillar = validPillars.includes(raw.customAction?.pillar)
+      ? raw.customAction.pillar
+      : defaults.customAction.pillar;
 
     return {
       version: 14,
@@ -175,16 +181,20 @@ export function loadStore(): MomentumStore {
         ...(raw.times || {}),
       },
       garminKey: typeof raw.garminKey === 'string' ? raw.garminKey : '',
+      lastGarminSyncAt:
+        typeof raw.lastGarminSyncAt === 'number' &&
+        Number.isFinite(raw.lastGarminSyncAt) &&
+        raw.lastGarminSyncAt >= 0
+          ? raw.lastGarminSyncAt
+          : 0,
       theme,
       customAction: {
         label:
           raw.customAction?.label && typeof raw.customAction.label === 'string'
             ? raw.customAction.label
             : defaults.customAction.label,
-        xp: Math.min(
-          25,
-          Math.max(1, Number(raw.customAction?.xp ?? defaults.customAction.xp))
-        ),
+        xp: 25,
+        pillar: customPillar,
       },
       simulatorLevel:
         typeof raw.simulatorLevel === 'number' &&

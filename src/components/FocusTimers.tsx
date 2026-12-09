@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell, CheckCircle2, Lock, Pause, Play, RotateCcw, Swords } from 'lucide-react';
 import { playBellChime, triggerHaptic } from '../lib/storage';
-import { xpForLevel } from '../lib/xpEngine';
+import { ACTION_CAPS, xpForLevel } from '../lib/xpEngine';
 
 interface FocusTimersProps {
   activeLevel: number;
@@ -101,7 +101,7 @@ export const FocusTimers: React.FC<FocusTimersProps> = ({
               Focus Timer & Bell
             </div>
             <div className="mt-0.5 text-xs text-[var(--muted)]">
-              Lvl 2 · 15m sprint · {focusBlocksToday}/5 today
+              Lvl 2 · 15m sprint · {focusBlocksToday}/{ACTION_CAPS.FOCUS_BLOCKS} today
             </div>
           </div>
           {!focusUnlocked && <Lock className="h-4 w-4 shrink-0 text-[var(--muted)]" />}
@@ -114,7 +114,9 @@ export const FocusTimers: React.FC<FocusTimersProps> = ({
                 {formatClock(focusRemaining)}
               </span>
               <span className="font-mono-num text-xs text-[var(--muted)]">
-                {focusBlocksToday >= 5 ? '50/50 XP cap reached' : '+10 XP on bell'}
+                {focusBlocksToday >= ACTION_CAPS.FOCUS_BLOCKS
+                  ? `${ACTION_CAPS.FOCUS_BLOCKS * ACTION_CAPS.FOCUS_XP}/${ACTION_CAPS.FOCUS_BLOCKS * ACTION_CAPS.FOCUS_XP} XP cap reached`
+                  : '+10 XP on bell'}
               </span>
             </div>
             <div className="h-1.5 overflow-hidden rounded-full bg-[var(--track)]">

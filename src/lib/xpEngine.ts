@@ -11,16 +11,17 @@ import type {
 export const MAX_LEVEL = 50;
 export const MAX_XP = 15000;
 export const STARTING_MAX_DAILY_XP = 230;
-export const FULL_MAX_DAILY_XP = 365;
+export const FULL_MAX_DAILY_XP = 390;
 
 export const ACTION_CAPS = {
-  PUSHUP_SETS: 5, // 5 x 10 XP = 50 XP
+  PUSHUP_SETS: 6, // 6 x 10 XP = 60 XP
   PUSHUP_XP: 10,
-  FOCUS_BLOCKS: 5, // 5 x 10 XP = 50 XP
+  FOCUS_BLOCKS: 4, // 4 x 10 XP = 40 XP
   FOCUS_XP: 10,
   BOSS_BATTLE_XP: 25, // Lvl 14, cap 1
   SIDE_QUEST_XP: 15, // Lvl 8, cap 1
-  ZERO_SPEND_XP: 65, // Lvl 1, cap 1
+  CUSTOM_ACTION_XP: 25, // Lvl 22, cap 1 (fixed +25 XP toward chosen pillar)
+  ZERO_SPEND_XP: 65, // Lvl 1, cap 1 (available 19:00-23:59)
   CHECKIN_MORNING_XP: 15,
   CHECKIN_NOON_XP: 10,
   CHECKIN_NIGHT_XP: 15,
@@ -32,6 +33,33 @@ export const ACTION_CAPS = {
   GRATITUDE_LOOT_XP: 25, // Lvl 33, cap 1
   UNDER_BUDGET_XP: 30, // Lvl 45, cap 1
 } as const;
+
+export type CheckinWindowTab = 'morning' | 'noon' | 'night' | 'journal';
+
+export function isCheckinUnlocked(tab: CheckinWindowTab, localHour: number): boolean {
+  if (tab === 'morning') return localHour >= 4;
+  if (tab === 'noon') return localHour >= 12;
+  if (tab === 'night') return localHour >= 18;
+  return true;
+}
+
+export function getCheckinUnlockCaption(tab: CheckinWindowTab): string {
+  if (tab === 'morning') return '4 AM';
+  if (tab === 'noon') return '12 PM';
+  if (tab === 'night') return '6 PM';
+  return '';
+}
+
+export function getCheckinLockedToast(tab: CheckinWindowTab): string {
+  if (tab === 'morning') return 'Morning check-in unlocks at 4:00 AM';
+  if (tab === 'noon') return 'Noon check-in unlocks at 12:00 PM';
+  if (tab === 'night') return 'Night check-in unlocks at 6:00 PM';
+  return '';
+}
+
+export function isZeroSpendWindowOpen(localHour: number): boolean {
+  return localHour >= 19 && localHour <= 23;
+}
 
 export const PILLAR_META: Record<
   Pillar,
@@ -54,8 +82,8 @@ export const PILLAR_META: Record<
   },
   fitness: {
     label: 'Fitness',
-    startingMax: 50,
-    fullMax: 90,
+    startingMax: 60,
+    fullMax: 100,
     unlockLevel: 15,
     unlockBonus: 40,
     color: 'var(--accent-2)',
@@ -70,8 +98,8 @@ export const PILLAR_META: Record<
   },
   focus: {
     label: 'Focus',
-    startingMax: 50,
-    fullMax: 75,
+    startingMax: 40,
+    fullMax: 65,
     unlockLevel: 14,
     unlockBonus: 25,
     color: 'var(--purple)',
@@ -139,6 +167,7 @@ export function getMaxDailyXp(level: number): number {
   if (level >= 8) max += ACTION_CAPS.SIDE_QUEST_XP; // +15
   if (level >= 14) max += ACTION_CAPS.BOSS_BATTLE_XP; // +25
   if (level >= 15) max += ACTION_CAPS.CALORIE_MAX_XP; // +40
+  if (level >= 22) max += ACTION_CAPS.CUSTOM_ACTION_XP; // +25
   if (level >= 33) max += ACTION_CAPS.GRATITUDE_LOOT_XP; // +25
   if (level >= 45) max += ACTION_CAPS.UNDER_BUDGET_XP; // +30
   return max;
@@ -159,7 +188,7 @@ export function calcDayXPBreakdown(
   d: DayRecord | undefined,
   activeLevel: number,
   dailyCadLimit: number,
-  customActionXpLimit = 0
+  customActionPillar: Pillar = 'focus'
 ): DayXpBreakdown {
   const maxCoreDailyXp = getMaxDailyXp(activeLevel);
 
@@ -176,9 +205,9 @@ export function calcDayXPBreakdown(
       pillar: 'fitness',
       label: 'Fitness',
       earnedXp: 0,
-      activeMaxXp: 50 + (activeLevel >= 15 ? 40 : 0),
-      fullMaxXp: 90,
-      startingMaxXp: 50,
+      activeMaxXp: 60 + (activeLevel >= 15 ? 40 : 0),
+      fullMaxXp: 100,
+      startingMaxXp: 60,
     },
     mindfulness: {
       pillar: 'mindfulness',
@@ -192,11 +221,17 @@ export function calcDayXPBreakdown(
       pillar: 'focus',
       label: 'Focus',
       earnedXp: 0,
-      activeMaxXp: 50 + (activeLevel >= 14 ? 25 : 0),
-      fullMaxXp: 75,
-      startingMaxXp: 50,
+      activeMaxXp: 40 + (activeLevel >= 14 ? 25 : 0),
+      fullMaxXp: 65,
+      startingMaxXp: 40,
     },
   };
+
+  // Apply Level 22 Custom Key (+25 XP fixed) to the user's selected pillar cap
+  emptyPillars[customActionPillar].fullMaxXp += ACTION_CAPS.CUSTOM_ACTION_XP;
+  if (activeLevel >= 22) {
+    emptyPillars[customActionPillar].activeMaxXp += ACTION_CAPS.CUSTOM_ACTION_XP;
+  }
 
   if (!d) {
     return {
@@ -284,11 +319,10 @@ export function calcDayXPBreakdown(
     underBudgetUnlocked && d.underBudgetClaimed && isWithinBudget ? 1 : 0;
   const underBudgetXp = underBudgetUses * ACTION_CAPS.UNDER_BUDGET_XP;
 
-  // Optional Level 22 custom action (max 25 XP/day) + legacy migrated XP
-  const customXp =
-    activeLevel >= 22 && d.customActionDone
-      ? Math.min(25, Math.max(0, Math.round(customActionXpLimit)))
-      : 0;
+  // 9. Custom Habit Key (Lvl 22 | User-selected Pillar | Fixed +25 XP x cap 1 = 25 XP)
+  const customUnlocked = activeLevel >= 22;
+  const customUses = customUnlocked && d.customActionDone ? 1 : 0;
+  const customXp = customUses * ACTION_CAPS.CUSTOM_ACTION_XP;
   const legacyXp = Math.max(0, Math.round(Number(d.legacyXp || 0)));
 
   const coreXp =
@@ -296,17 +330,19 @@ export function calcDayXPBreakdown(
     focusXp +
     bossXp +
     sideQuestXp +
+    customXp +
     zeroSpendXp +
     checkinTotal +
     calXp +
     lootXp +
     underBudgetXp;
-  const bonusXp = customXp + legacyXp;
+  const bonusXp = legacyXp;
 
   emptyPillars.fitness.earnedXp = pushupXp + calXp;
   emptyPillars.focus.earnedXp = focusXp + bossXp;
   emptyPillars.finance.earnedXp = zeroSpendXp + underBudgetXp;
   emptyPillars.mindfulness.earnedXp = checkinTotal + sideQuestXp + lootXp;
+  emptyPillars[customActionPillar].earnedXp += customXp;
 
   const actions: ActionProgress[] = [
     {
@@ -318,7 +354,7 @@ export function calcDayXPBreakdown(
       uses: pushupUses,
       cap: ACTION_CAPS.PUSHUP_SETS,
       xpEarned: pushupXp,
-      maxXp: 50,
+      maxXp: ACTION_CAPS.PUSHUP_SETS * ACTION_CAPS.PUSHUP_XP,
       unitLabel: `${pushupUses}/${ACTION_CAPS.PUSHUP_SETS}`,
     },
     {
@@ -330,7 +366,7 @@ export function calcDayXPBreakdown(
       uses: focusUses,
       cap: ACTION_CAPS.FOCUS_BLOCKS,
       xpEarned: focusXp,
-      maxXp: 50,
+      maxXp: ACTION_CAPS.FOCUS_BLOCKS * ACTION_CAPS.FOCUS_XP,
       unitLabel: `${focusUses}/${ACTION_CAPS.FOCUS_BLOCKS}`,
     },
     {
@@ -392,6 +428,18 @@ export function calcDayXPBreakdown(
       xpEarned: calXp,
       maxXp: 40,
       unitLabel: `${calUses.toLocaleString()}/1,000 kcal`,
+    },
+    {
+      id: 'customAction',
+      label: 'Custom Habit Key',
+      pillar: customActionPillar,
+      unlockLevel: 22,
+      unlocked: customUnlocked,
+      uses: customUses,
+      cap: 1,
+      xpEarned: customXp,
+      maxXp: ACTION_CAPS.CUSTOM_ACTION_XP,
+      unitLabel: `${customUses}/1`,
     },
     {
       id: 'gratitudeLoot',
@@ -458,7 +506,7 @@ export function calcRealLifetimeStats(store: MomentumStore): {
     total = Object.values(store.days).reduce(
       (sum, day) =>
         sum +
-        calcDayXPBreakdown(day, level, store.goals.cad, store.customAction.xp)
+        calcDayXPBreakdown(day, level, store.goals.cad, store.customAction.pillar)
           .totalXp,
       0
     );

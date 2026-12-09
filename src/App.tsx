@@ -31,6 +31,7 @@ import {
   ACTION_CAPS,
   calcDayXPBreakdown,
   getEffectiveProgression,
+  isZeroSpendWindowOpen,
 } from './lib/xpEngine';
 import {
   ROADMAP_MILESTONES,
@@ -71,6 +72,7 @@ import {
   LevelUpModal,
   ResetModal,
 } from './components/Modals';
+import diamondGemImg from './assets/images/diamond_gem_icon_1796783672447.jpg';
 
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.FC<{ className?: string }> }> = [
   { id: 'today', label: 'Today', icon: Sparkles },
@@ -109,7 +111,7 @@ const THEME_META_COLORS: Record<ThemeMode, string> = {
   bronze: '#1a100a',
   silver: '#131822',
   gold: '#2b2009',
-  diamond: '#0a1628',
+  diamond: '#f1f7fd',
   obsidian: '#040406',
 };
 
@@ -122,6 +124,15 @@ const METALLIC_EDITION_LABELS: Partial<Record<ThemeMode, string>> = {
 };
 
 const MAX_UNDO_HISTORY = 15;
+const GARMIN_AUTO_SYNC_MS = 2 * 60 * 60 * 1000;
+const GARMIN_AUTO_RETRY_COOLDOWN_MS = 10 * 60 * 1000;
+
+const PILLAR_TO_FX_TONE: Record<Pillar, FxTone> = {
+  finance: 'warm',
+  fitness: 'emerald',
+  mindfulness: 'cyan',
+  focus: 'purple',
+};
 
 interface UndoSnapshot {
   label: string;
@@ -145,11 +156,13 @@ interface MomentumHistoryState {
   momentumApp: true;
   view: AppView;
   modal: ModalKind | null;
+  depth: number;
 }
 
 export default function App() {
   const [store, setStore] = useState<MomentumStore>(() => loadStore());
   const [currentKey, setCurrentKey] = useState<string>(() => todayKey());
+  const [nowHour, setNowHour] = useState<number>(() => new Date().getHours());
   const [view, setView] = useState<AppView>('today');
   const [viewDirection, setViewDirection] = useState<number>(1);
   const [toastState, setToastState] = useState<{ msg: string; undoable: boolean } | null>(null);
@@ -176,7 +189,7 @@ export default function App() {
     items: RoadmapMilestone[];
   }>({ level: null, items: [] });
 
-  // Garmin sync state (manual sync only)
+  // Garmin sync state (auto every 2h + 23:59 daily + manual trigger in Setup)
   const [garminSyncing, setGarminSyncing] = useState(false);
   const [garminStatus, setGarminStatus] = useState<{ msg: string; error: boolean } | null>(
     null
@@ -189,6 +202,8 @@ export default function App() {
   const fxCounter = useRef(0);
   const comboRef = useRef<{ count: number; lastAt: number }>({ count: 0, lastAt: 0 });
   const garminSyncingRef = useRef<boolean>(false);
+  const lastAutoGarminAttemptRef = useRef<number>(0);
+  const last2359SyncDateRef = useRef<string>('');
   const storeRef = useRef<MomentumStore>(store);
   storeRef.current = store;
   const undoStackRef = useRef<UndoSnapshot[]>(undoStack);
@@ -204,6 +219,7 @@ export default function App() {
     wrappedModalOpen ||
     levelUpState.level !== null;
   const ignoringPopRef = useRef<boolean>(false);
+  const tabDepthRef = useRef<number>(0);
 
   const closeAllModalsOnly = useCallback(() => {
     setHealthModal((m) => (m.open ? { ...m, open: false } : m));
@@ -219,6 +235,7 @@ export default function App() {
         momentumApp: true,
         view: viewRef.current,
         modal,
+        depth: tabDepthRef.current,
       };
       window.history.pushState(state, '', `#${viewRef.current}`);
     } catch {
@@ -238,13 +255,15 @@ export default function App() {
     }
   }, []);
 
-  // Anchor Today as the home page in browser history and unwind visited tabs / modals on Android Back
+  // Anchor Today at history base [0] so pressing Back on Today ALWAYS exits cleanly
   useEffect(() => {
     try {
+      tabDepthRef.current = 0;
       const homeState: MomentumHistoryState = {
         momentumApp: true,
         view: 'today',
         modal: null,
+        depth: 0,
       };
       window.history.replaceState(homeState, '', '#today');
     } catch {
@@ -266,6 +285,12 @@ export default function App() {
       }
 
       if (st?.momentumApp && st.view) {
+        tabDepthRef.current =
+          typeof st.depth === 'number'
+            ? Math.max(0, st.depth)
+            : st.view === 'today'
+              ? 0
+              : Math.max(0, tabDepthRef.current - 1);
         if (st.view !== viewRef.current) {
           setViewDirection(VIEW_INDEX[st.view] >= VIEW_INDEX[viewRef.current] ? 1 : -1);
           setView(st.view);
@@ -273,8 +298,9 @@ export default function App() {
         return;
       }
 
-      // Safety fallback: ensure Today is always the final home screen before exiting
+      // Safety fallback: ensure Today is always at base [0] before exiting
       if (viewRef.current !== 'today') {
+        tabDepthRef.current = 0;
         setViewDirection(-1);
         setView('today');
         try {
@@ -282,6 +308,7 @@ export default function App() {
             momentumApp: true,
             view: 'today',
             modal: null,
+            depth: 0,
           };
           window.history.replaceState(homeState, '', '#today');
         } catch {
@@ -294,11 +321,13 @@ export default function App() {
     return () => window.removeEventListener('popstate', onPopState);
   }, [closeAllModalsOnly]);
 
-  // Automatically roll over to the new calendar day at local midnight or on app return
+  // Keep local date key & hour clock synced (midnight rollover + time-gated check-ins / 7 PM zero-spend)
   useEffect(() => {
-    const syncDateKey = () => {
-      const next = todayKey();
-      setCurrentKey((prev) => (prev === next ? prev : next));
+    const syncClock = () => {
+      const nextKey = todayKey();
+      const nextHour = new Date().getHours();
+      setCurrentKey((prev) => (prev === nextKey ? prev : nextKey));
+      setNowHour((prev) => (prev === nextHour ? prev : nextHour));
     };
 
     const now = new Date();
@@ -312,30 +341,58 @@ export default function App() {
       0
     );
     const delay = Math.max(1000, nextMidnight.getTime() - now.getTime());
-    const midnightTimer = window.setTimeout(syncDateKey, delay);
+    const midnightTimer = window.setTimeout(syncClock, delay);
+    const clockInterval = window.setInterval(syncClock, 30 * 1000);
 
     const onVisibility = () => {
-      if (document.visibilityState === 'visible') syncDateKey();
+      if (document.visibilityState === 'visible') syncClock();
     };
-    window.addEventListener('focus', syncDateKey);
+    window.addEventListener('focus', syncClock);
     document.addEventListener('visibilitychange', onVisibility);
 
     return () => {
       window.clearTimeout(midnightTimer);
-      window.removeEventListener('focus', syncDateKey);
+      window.clearInterval(clockInterval);
+      window.removeEventListener('focus', syncClock);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [currentKey]);
 
   const navigateTo = useCallback((next: AppView) => {
     if (next === viewRef.current) return;
+    if (next === 'today') {
+      setViewDirection(-1);
+      setView('today');
+      try {
+        if (tabDepthRef.current > 0) {
+          const stepsBack = tabDepthRef.current;
+          tabDepthRef.current = 0;
+          ignoringPopRef.current = true;
+          window.history.go(-stepsBack);
+        } else {
+          const homeState: MomentumHistoryState = {
+            momentumApp: true,
+            view: 'today',
+            modal: null,
+            depth: 0,
+          };
+          window.history.replaceState(homeState, '', '#today');
+        }
+      } catch {
+        // ignore
+      }
+      return;
+    }
+
     setViewDirection(VIEW_INDEX[next] >= VIEW_INDEX[viewRef.current] ? 1 : -1);
     setView(next);
     try {
+      tabDepthRef.current += 1;
       const nextState: MomentumHistoryState = {
         momentumApp: true,
         view: next,
         modal: null,
+        depth: tabDepthRef.current,
       };
       window.history.pushState(nextState, '', `#${next}`);
     } catch {
@@ -548,7 +605,7 @@ export default function App() {
     }
     const root = document.documentElement;
     root.setAttribute('data-theme', resolvedTheme);
-    root.classList.toggle('dark', resolvedTheme !== 'light');
+    root.classList.toggle('dark', resolvedTheme !== 'light' && resolvedTheme !== 'diamond');
     const meta = document.getElementById('metaThemeColor');
     if (meta) {
       meta.setAttribute('content', THEME_META_COLORS[resolvedTheme] || '#080c15');
@@ -604,9 +661,9 @@ export default function App() {
         today,
         effectiveLevel,
         store.goals.cad,
-        store.customAction.xp
+        store.customAction.pillar
       ),
-    [today, effectiveLevel, store.goals.cad, store.customAction.xp]
+    [today, effectiveLevel, store.goals.cad, store.customAction.pillar]
   );
 
   const aggregates = useMemo(
@@ -694,7 +751,7 @@ export default function App() {
         d.pushupSets = Math.min(ACTION_CAPS.PUSHUP_SETS, (d.pushupSets || 0) + 1);
       },
       capped
-        ? `10 Push-ups logged (${today.pushups + 10} total · daily 50 XP cap reached)`
+        ? `10 Push-ups logged (${today.pushups + 10} total · daily 60 XP cap reached)`
         : `10 Push-ups (${sets + 1}/${ACTION_CAPS.PUSHUP_SETS}) · +10 XP`,
       false
     );
@@ -716,7 +773,7 @@ export default function App() {
         d.focusBlocks = Math.min(ACTION_CAPS.FOCUS_BLOCKS, (d.focusBlocks || 0) + 1);
       },
       capped
-        ? `15m Deep Focus logged (${today.focusMin + 15}m total · daily 50 XP cap reached)`
+        ? `15m Deep Focus logged (${today.focusMin + 15}m total · daily 40 XP cap reached)`
         : `15m Deep Focus (${blocks + 1}/${ACTION_CAPS.FOCUS_BLOCKS}) · +10 XP`,
       false
     );
@@ -756,12 +813,17 @@ export default function App() {
   };
 
   const handleClaimZeroSpend = (e?: React.MouseEvent) => {
-    if (Number(today.cad || 0) > 0) {
-      showToast('Spending already logged today');
+    if (today.zeroSpendLocked && Number(today.cad || 0) === 0) {
+      showToast('Zero-Spend Day already claimed (1/1 cap)');
       return;
     }
-    if (today.zeroSpendLocked) {
-      showToast('Zero-Spend Day already claimed (1/1 cap)');
+    if (!isZeroSpendWindowOpen(new Date().getHours())) {
+      triggerHaptic(8);
+      showToast('Zero-Spend Day unlocks between 7:00 PM and 11:59 PM');
+      return;
+    }
+    if (Number(today.cad || 0) > 0) {
+      showToast('Spending already logged today');
       return;
     }
     updateToday(
@@ -847,16 +909,19 @@ export default function App() {
       .replace(/[\s\u200B-\u200D\uFEFF]+/g, '');
 
   const handleSyncGarmin = useCallback(
-    async (overrideKey?: string) => {
+    async (overrideKey?: string, silent = false) => {
       if (garminSyncingRef.current) return;
       const hasOverride = typeof overrideKey === 'string';
-      const key = cleanGarminKey(hasOverride ? overrideKey : store.garminKey || '');
-      if (hasOverride && key && key !== store.garminKey) {
+      const key = cleanGarminKey(hasOverride ? overrideKey : storeRef.current.garminKey || '');
+      if (silent && !key) return;
+      if (hasOverride && key && key !== storeRef.current.garminKey) {
         setStore((p) => ({ ...p, garminKey: key }));
       }
       garminSyncingRef.current = true;
       setGarminSyncing(true);
-      setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
+      if (!silent) {
+        setGarminStatus({ msg: 'Syncing with Garmin Connect...', error: false });
+      }
       try {
         const res = await fetch('/api/garmin', {
           method: 'POST',
@@ -871,12 +936,13 @@ export default function App() {
             msg: 'Garmin edge function not found on this host — redeploy Netlify with netlify/edge-functions/garmin.js.',
             error: true,
           });
-          showToast('Garmin sync function not live yet');
+          if (!silent) showToast('Garmin sync function not live yet');
           return;
         }
         const data = await res.json().catch(() => null);
         if (res.ok && data && data.ok) {
-          const syncedTime = new Date().toLocaleTimeString([], {
+          const syncedAtMs = Date.now();
+          const syncedTime = new Date(syncedAtMs).toLocaleTimeString([], {
             hour: 'numeric',
             minute: '2-digit',
           });
@@ -888,7 +954,8 @@ export default function App() {
           }
 
           const keyToday = todayKey();
-          const prevCalBurn = Number(today.calBurn || 0);
+          const prevDay = storeRef.current.days[keyToday];
+          const prevCalBurn = Number(prevDay?.calBurn || 0);
           const nextCalBurn =
             data.calBurn != null && Number(data.calBurn) > 0 ? Number(data.calBurn) : null;
           const nextCalTotalBurn =
@@ -940,7 +1007,7 @@ export default function App() {
             nextKg !== null ||
             Object.keys(recentRunKm).length > 0;
 
-          if (hasAnySyncUpdates) {
+          if (hasAnySyncUpdates && !silent) {
             pushUndoSnapshot('Garmin sync');
           }
 
@@ -969,14 +1036,16 @@ export default function App() {
 
             return {
               ...prev,
+              lastGarminSyncAt: syncedAtMs,
               days: nextDays,
               goals: nextKg !== null ? { ...prev.goals, kg: nextKg } : prev.goals,
             };
           });
 
           const xpNote = gainedXp > 0 ? ` · +${gainedXp} XP` : '';
+          const prefix = silent ? 'Auto-synced' : 'Garmin synced';
           const summary = got.length
-            ? `Garmin synced (${syncedTime}): ${got.join(' · ')}${xpNote}`
+            ? `${prefix} (${syncedTime}): ${got.join(' · ')}${xpNote}`
             : `Connected to Garmin (${syncedTime}), no metrics found for today yet. Check Sync Details in Setup.`;
 
           setGarminStatus({ msg: summary, error: false });
@@ -988,8 +1057,8 @@ export default function App() {
               pillar: 'fitness',
               tone: 'emerald',
             });
-            showToast(`Garmin synced · +${gainedXp} XP`, hasAnySyncUpdates);
-          } else {
+            showToast(`Garmin synced · +${gainedXp} XP`, hasAnySyncUpdates && !silent);
+          } else if (!silent) {
             showToast(
               got.length ? `Garmin synced: ${got.join(' · ')}` : summary,
               hasAnySyncUpdates
@@ -1000,21 +1069,100 @@ export default function App() {
             data?.error || 'Garmin sync failed. Check your Personal API Key in Setup.';
           const errMsg = data?.detail ? `${baseErr} (${data.detail})` : baseErr;
           setGarminStatus({ msg: errMsg, error: true });
-          showToast('Garmin sync failed');
+          if (!silent) showToast('Garmin sync failed');
         }
       } catch {
         setGarminStatus({
           msg: 'Could not reach Garmin sync endpoint. Use Edit All for manual logging.',
           error: true,
         });
-        showToast('Garmin connection failed');
+        if (!silent) showToast('Garmin connection failed');
       } finally {
         garminSyncingRef.current = false;
         setGarminSyncing(false);
       }
     },
-    [effectiveLevel, pushUndoSnapshot, showToast, store.garminKey, today.calBurn, triggerXpReward]
+    [effectiveLevel, pushUndoSnapshot, showToast, triggerXpReward]
   );
+
+  // Automatic Garmin sync: every 2 hours (on open/foreground/while open) + final 23:59 daily sync
+  useEffect(() => {
+    const key = cleanGarminKey(store.garminKey || '');
+    if (!key) return;
+
+    const maybeRunDueAutoSync = () => {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+      if (garminSyncingRef.current) return;
+      const nowMs = Date.now();
+      if (nowMs - lastAutoGarminAttemptRef.current < GARMIN_AUTO_RETRY_COOLDOWN_MS) return;
+      const elapsed = nowMs - (storeRef.current.lastGarminSyncAt || 0);
+      if (elapsed >= GARMIN_AUTO_SYNC_MS) {
+        lastAutoGarminAttemptRef.current = nowMs;
+        void handleSyncGarmin(undefined, true);
+      }
+    };
+
+    // Initial check shortly after open
+    const bootTimer = window.setTimeout(maybeRunDueAutoSync, 1200);
+
+    // Schedule next 2-hour sync while app stays open
+    const nextTwoHourDelay = Math.max(
+      5000,
+      (store.lastGarminSyncAt || 0) + GARMIN_AUTO_SYNC_MS - Date.now()
+    );
+    const twoHourTimer = window.setTimeout(maybeRunDueAutoSync, nextTwoHourDelay);
+
+    // Schedule final end-of-day sync at 23:59 local time while app is open
+    const now = new Date();
+    const target2359 = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      23,
+      59,
+      0,
+      0
+    );
+    const endOfDayCutoff = new Date(
+      now.getFullYear(),
+      now.getMonth(),
+      now.getDate(),
+      23,
+      59,
+      55,
+      0
+    );
+    const alreadySyncedAt2359Today =
+      last2359SyncDateRef.current === currentKey ||
+      (store.lastGarminSyncAt || 0) >= target2359.getTime();
+
+    let endOfDayTimer: number | null = null;
+    if (!alreadySyncedAt2359Today && now.getTime() < endOfDayCutoff.getTime()) {
+      const delay2359 = Math.max(1000, target2359.getTime() - now.getTime());
+      endOfDayTimer = window.setTimeout(() => {
+        if (typeof navigator !== 'undefined' && navigator.onLine === false) return;
+        const todayStr = todayKey();
+        if (last2359SyncDateRef.current === todayStr) return;
+        last2359SyncDateRef.current = todayStr;
+        lastAutoGarminAttemptRef.current = Date.now();
+        void handleSyncGarmin(undefined, true);
+      }, delay2359);
+    }
+
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') maybeRunDueAutoSync();
+    };
+    window.addEventListener('focus', maybeRunDueAutoSync);
+    document.addEventListener('visibilitychange', onVisibility);
+
+    return () => {
+      window.clearTimeout(bootTimer);
+      window.clearTimeout(twoHourTimer);
+      if (endOfDayTimer !== null) window.clearTimeout(endOfDayTimer);
+      window.removeEventListener('focus', maybeRunDueAutoSync);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [store.garminKey, store.lastGarminSyncAt, currentKey, handleSyncGarmin]);
 
   const todayFormatted = useMemo(() => {
     const [y, m, d] = currentKey.split('-').map(Number);
@@ -1027,7 +1175,7 @@ export default function App() {
 
   const detailDay = detailDateKey ? store.days[detailDateKey] || null : null;
   const detailXp = detailDay
-    ? calcDayXPBreakdown(detailDay, effectiveLevel, store.goals.cad, store.customAction.xp)
+    ? calcDayXPBreakdown(detailDay, effectiveLevel, store.goals.cad, store.customAction.pillar)
         .totalXp
     : 0;
 
@@ -1084,22 +1232,30 @@ export default function App() {
         </AnimatePresence>
 
         {/* Top Bar (3-zone contract on desktop, clean compact bar on mobile) */}
-        <header className="sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--glass)] backdrop-blur-md">
+        <header className="diamond-glass-bar sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--glass)] backdrop-blur-md">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
             <motion.button
               type="button"
               whileTap={{ scale: 0.96 }}
               onClick={() => navigateTo('today')}
-              className="font-display inline-flex shrink-0 items-baseline gap-1.5 whitespace-nowrap text-xl font-extrabold tracking-tight text-[var(--text)]"
+              className="font-display inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xl font-extrabold tracking-tight text-[var(--text)]"
             >
+              {resolvedTheme === 'diamond' && (
+                <img
+                  src={diamondGemImg}
+                  alt=""
+                  aria-hidden="true"
+                  className="h-6 w-6 shrink-0 object-contain mix-blend-multiply drop-shadow-[0_1px_6px_rgba(14,165,233,0.45)]"
+                />
+              )}
               <span>Momentum</span>
               {METALLIC_EDITION_LABELS[resolvedTheme] ? (
-                <span className="font-display text-xs font-bold tracking-wide text-[var(--accent)]">
+                <span className="font-display self-baseline text-xs font-bold tracking-wide text-[var(--accent)]">
                   {METALLIC_EDITION_LABELS[resolvedTheme]}
                 </span>
               ) : (
-                <span className="font-mono-num text-[11px] font-medium text-[var(--muted)] opacity-55">
-                  1.7.1
+                <span className="font-mono-num self-baseline text-[11px] font-medium text-[var(--muted)] opacity-55">
+                  1.8.1
                 </span>
               )}
             </motion.button>
@@ -1252,6 +1408,7 @@ export default function App() {
                     store={store}
                     today={today}
                     todayDateStr={currentKey}
+                    nowHour={nowHour}
                     todayBreakdown={todayBreakdown}
                     activeLevel={effectiveLevel}
                     effectiveXp={effectiveXp}
@@ -1262,8 +1419,6 @@ export default function App() {
                       quest: dailySideQuestResult.quest,
                       positionInCycle: dailySideQuestResult.positionInCycle,
                     }}
-                    garminSyncing={garminSyncing}
-                    garminStatus={garminStatus}
                     focusSprintsOpen={store.focusSprintsOpen}
                     energyFitnessOpen={store.energyFitnessOpen}
                     onToggleFocusSprints={() =>
@@ -1347,7 +1502,6 @@ export default function App() {
                         if (!prefersReducedMotion()) spawnRipple('warm', e, false);
                       }
                     }}
-                    onSyncGarmin={() => handleSyncGarmin()}
                     onUpdateToday={(updater, msg, e) => {
                       const earnedXp = Boolean(msg && msg.includes('XP'));
                       updateToday(updater, msg, false);
@@ -1391,29 +1545,34 @@ export default function App() {
                     }}
                     onToggleCustomAction={(e) => {
                       const nextDone = !today.customActionDone;
+                      const chosenPillar = store.customAction.pillar;
                       updateToday(
                         (d) => {
                           d.customActionDone = !d.customActionDone;
                         },
                         nextDone
-                          ? `${store.customAction.label} · +${store.customAction.xp} XP`
+                          ? `${store.customAction.label} · +${ACTION_CAPS.CUSTOM_ACTION_XP} XP`
                           : 'Custom key unchecked',
                         false
                       );
                       if (nextDone) {
                         triggerXpReward({
-                          xp: store.customAction.xp,
-                          pillar: 'focus',
-                          tone: 'emerald',
+                          xp: ACTION_CAPS.CUSTOM_ACTION_XP,
+                          pillar: chosenPillar,
+                          tone: PILLAR_TO_FX_TONE[chosenPillar],
                           e,
                         });
                       }
                     }}
                     onUpdateCustomActionConfig={(cfg: CustomActionConfig) => {
-                      setStore((p) => ({ ...p, customAction: cfg }));
+                      setStore((p) => ({
+                        ...p,
+                        customAction: { ...cfg, xp: ACTION_CAPS.CUSTOM_ACTION_XP },
+                      }));
                       showToast('Custom XP key saved');
                     }}
                     onOpenRoadmap={() => navigateTo('roadmap')}
+                    onToast={(msg) => showToast(msg)}
                   />
                 )}
 
@@ -1502,7 +1661,7 @@ export default function App() {
         {/* Mobile Fixed Frosted Bottom 5-Tab Bar with Spring-Gliding Active Pill */}
         <nav
           aria-label="Mobile navigation"
-          className="fixed right-0 bottom-0 left-0 z-40 border-t border-[var(--border)] bg-[var(--glass)] backdrop-blur-md lg:hidden"
+          className="diamond-glass-bar fixed right-0 bottom-0 left-0 z-40 border-t border-[var(--border)] bg-[var(--glass)] backdrop-blur-md lg:hidden"
         >
           <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
             {NAV_ITEMS.map((item) => {
@@ -1650,12 +1809,22 @@ export default function App() {
             setViewDirection(-1);
             setView('today');
             try {
-              const homeState: MomentumHistoryState = {
-                momentumApp: true,
-                view: 'today',
-                modal: null,
-              };
-              window.history.replaceState(homeState, '', '#today');
+              const st = window.history.state as MomentumHistoryState | null;
+              const modalExtra = st?.momentumApp && st.modal ? 1 : 0;
+              const stepsBack = tabDepthRef.current + modalExtra;
+              tabDepthRef.current = 0;
+              if (stepsBack > 0) {
+                ignoringPopRef.current = true;
+                window.history.go(-stepsBack);
+              } else {
+                const homeState: MomentumHistoryState = {
+                  momentumApp: true,
+                  view: 'today',
+                  modal: null,
+                  depth: 0,
+                };
+                window.history.replaceState(homeState, '', '#today');
+              }
             } catch {
               // ignore
             }

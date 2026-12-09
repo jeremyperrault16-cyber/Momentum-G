@@ -52,13 +52,13 @@ export interface DayRecord {
   journalDone: boolean;
 
   // Capped Core Actions
-  pushupSets: number; // 0..5 (10 push-ups each = 10 XP, max 50 XP)
-  pushups: number; // total reps logged today (can exceed 50 reps, XP caps at 5 sets)
-  focusBlocks: number; // 0..5 (15m each = 10 XP, max 50 XP)
+  pushupSets: number; // 0..6 (10 push-ups each = 10 XP, max 60 XP)
+  pushups: number; // total reps logged today (can exceed 60 reps, XP caps at 6 sets)
+  focusBlocks: number; // 0..4 (15m each = 10 XP, max 40 XP)
   focusMin: number; // total focus minutes today
   bossBattleDone: boolean; // Lvl 14 (+25 XP, cap 1)
   bossTaskName: string;
-  zeroSpendLocked: boolean; // Lvl 1 (+65 XP, cap 1, requires cad === 0)
+  zeroSpendLocked: boolean; // Lvl 1 (+65 XP, cap 1, requires cad === 0 & 19:00-23:59 window)
   underBudgetClaimed: boolean; // Lvl 45 (+30 XP, cap 1, requires cad <= goal.cad)
   gratitudeLootDone: boolean; // Lvl 33 (+25 XP, cap 1)
   gratitudeLootNote: string;
@@ -71,8 +71,8 @@ export interface DayRecord {
   cad: number;
 
   // Unlocked Feature Interactions
-  sideQuestDone: boolean; // Lvl 8
-  customActionDone: boolean; // Lvl 22 (max 25 XP/day)
+  sideQuestDone: boolean; // Lvl 8 (+15 XP)
+  customActionDone: boolean; // Lvl 22 (fixed +25 XP/day toward chosen pillar)
   chainCompleted: boolean; // Lvl 28 (Push-ups + Focus + Check-in chain)
 
   // Compatibility & display
@@ -98,7 +98,8 @@ export interface ReminderTimes {
 
 export interface CustomActionConfig {
   label: string;
-  xp: number; // 1..25
+  xp: number; // Fixed at 25 XP/day
+  pillar: Pillar;
 }
 
 export interface SideQuestDeckState {
@@ -113,6 +114,7 @@ export interface MomentumStore {
   goals: MomentumGoals;
   times: ReminderTimes;
   garminKey: string;
+  lastGarminSyncAt: number;
   theme: ThemeMode;
   customAction: CustomActionConfig;
   simulatorLevel: number | null;
@@ -128,6 +130,7 @@ export interface ActionProgress {
     | 'focus15'
     | 'bossBattle'
     | 'sideQuest'
+    | 'customAction'
     | 'zeroSpend'
     | 'checkins'
     | 'calories'

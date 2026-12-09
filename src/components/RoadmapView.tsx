@@ -54,10 +54,13 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
   const activeMaxDaily = getMaxDailyXp(activeLevel);
   const pillarsOrder: Pillar[] = ['finance', 'fitness', 'mindfulness', 'focus'];
 
+  const customPillar = store.customAction.pillar;
+
   const dailyXpBoosts = [
     { level: 8, label: 'Mystery Daily Side-Quest', boost: 15 },
     { level: 14, label: 'Boss Battle Focus Sprint', boost: 25 },
     { level: 15, label: 'Active Calories XP (0.04/kcal)', boost: 40 },
+    { level: 22, label: `Custom Habit Key (${PILLAR_META[customPillar].label})`, boost: 25 },
     { level: 33, label: 'Gratitude Loot Drop', boost: 25 },
     { level: 45, label: 'Under-Budget Day Bonus', boost: 30 },
   ];
@@ -106,29 +109,38 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
           <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-soft)] pt-3 sm:grid-cols-4">
             {pillarsOrder.map((p) => {
               const meta = PILLAR_META[p];
+              const hasCustomKey = p === customPillar;
+              const fullMax = meta.fullMax + (hasCustomKey ? 25 : 0);
               let currentCap = meta.startingMax;
-              let statusLabel = '';
+              const upcoming: string[] = [];
+
               if (p === 'mindfulness') {
                 if (activeLevel >= 8) currentCap += 15;
+                else upcoming.push('+15 L8');
+                if (hasCustomKey) {
+                  if (activeLevel >= 22) currentCap += 25;
+                  else upcoming.push('+25 L22');
+                }
                 if (activeLevel >= 33) currentCap += 25;
-                statusLabel =
-                  activeLevel >= 33
-                    ? 'Full tier active'
-                    : activeLevel >= 8
-                    ? '+25 at Lvl 33'
-                    : '+15 Lvl 8 · +25 Lvl 33';
+                else upcoming.push('+25 L33');
               } else {
                 const bonusUnlocked = activeLevel >= meta.unlockLevel;
-                currentCap = meta.startingMax + (bonusUnlocked ? meta.unlockBonus : 0);
-                statusLabel = bonusUnlocked
-                  ? 'Full tier active'
-                  : `+${meta.unlockBonus} at Lvl ${meta.unlockLevel}`;
+                if (bonusUnlocked) currentCap += meta.unlockBonus;
+                else upcoming.push(`+${meta.unlockBonus} L${meta.unlockLevel}`);
+                if (hasCustomKey) {
+                  if (activeLevel >= 22) currentCap += 25;
+                  else upcoming.push('+25 L22');
+                }
               }
+
+              const statusLabel =
+                upcoming.length === 0 ? 'Full tier active' : upcoming.join(' · ');
+
               return (
                 <div key={p} className="space-y-0.5">
                   <div className="text-xs font-semibold text-[var(--text)]">{meta.label}</div>
                   <div className="font-mono-num text-xs" style={{ color: meta.color }}>
-                    {currentCap} / {meta.fullMax} XP
+                    {currentCap} / {fullMax} XP
                   </div>
                   <div className="text-[10.5px] text-[var(--muted)]">{statusLabel}</div>
                 </div>

@@ -65,7 +65,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
             rec,
             activeLevel,
             store.goals.cad,
-            store.customAction.xp
+            store.customAction.pillar
           ).totalXp;
         } else if (metric === 'cad') {
           v = Number(rec.cad || 0);
@@ -87,7 +87,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
         : metric === 'cad'
         ? store.goals.cad || 35
         : metric === 'pushups'
-        ? 50
+        ? 60
         : 230;
     const maxVal = Math.max(floorMax, ...vals, 1);
     const w = 360;
@@ -108,7 +108,7 @@ export const TrendsView: React.FC<TrendsViewProps> = ({
       km: 'var(--accent)',
     };
     return { coords, line, area, avg, color: colorMap[metric] };
-  }, [store.days, store.goals.cad, store.customAction.xp, activeLevel, daysRange, metric]);
+  }, [store.days, store.goals.cad, store.customAction.pillar, activeLevel, daysRange, metric]);
 
   // Gate entire Trends tab at Level 6 (1,091 XP) per user decision
   if (activeLevel < 6) {

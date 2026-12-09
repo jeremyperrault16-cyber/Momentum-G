@@ -27,12 +27,12 @@ export const JournalView: React.FC<JournalViewProps> = ({
       .map(([date, day]) => ({
         date,
         day,
-        xp: calcDayXPBreakdown(day, activeLevel, store.goals.cad, store.customAction.xp)
+        xp: calcDayXPBreakdown(day, activeLevel, store.goals.cad, store.customAction.pillar)
           .totalXp,
       }))
       .filter((item) => item.xp > 0 || item.day.cad > 0 || item.day.summary)
       .sort((a, b) => b.date.localeCompare(a.date));
-  }, [store.days, activeLevel, store.goals.cad, store.customAction.xp]);
+  }, [store.days, activeLevel, store.goals.cad, store.customAction.pillar]);
 
   const capsuleList = aggregates.positiveJournalDays;
   const activeCapsule: { date: string; day: DayRecord } | null =

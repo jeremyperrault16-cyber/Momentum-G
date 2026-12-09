@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   Brain,
@@ -9,7 +9,6 @@ import {
   Link2,
   Lock,
   Plus,
-  RefreshCw,
   ShieldCheck,
   Sparkles,
   Wallet,
@@ -25,7 +24,11 @@ import {
   ACTION_CAPS,
   PILLAR_META,
   calcDayXPBreakdown,
+  getCheckinLockedToast,
+  getCheckinUnlockCaption,
   hasAllFourCheckins,
+  isCheckinUnlocked,
+  isZeroSpendWindowOpen,
   xpForLevel,
 } from '../lib/xpEngine';
 import {
@@ -45,6 +48,7 @@ interface TodayViewProps {
   store: MomentumStore;
   today: DayRecord;
   todayDateStr: string;
+  nowHour: number;
   todayBreakdown: DayXpBreakdown;
   activeLevel: number;
   effectiveXp: number;
@@ -55,8 +59,6 @@ interface TodayViewProps {
     quest: SideQuestItem;
     positionInCycle: number;
   };
-  garminSyncing: boolean;
-  garminStatus: { msg: string; error: boolean } | null;
   focusSprintsOpen: boolean;
   energyFitnessOpen: boolean;
   onToggleFocusSprints: () => void;
@@ -71,13 +73,13 @@ interface TodayViewProps {
   onOpenHealthModal: (title: string) => void;
   onQuickAddKm: (e?: React.MouseEvent) => void;
   onQuickAddBurn: (e?: React.MouseEvent) => void;
-  onSyncGarmin: () => void;
   onUpdateToday: (updater: (d: DayRecord) => void, toast?: string, e?: React.MouseEvent) => void;
   onClaimGratitudeLoot: (note: string, e?: React.MouseEvent) => void;
   onToggleSideQuest: (e?: React.MouseEvent) => void;
   onToggleCustomAction: (e?: React.MouseEvent) => void;
   onUpdateCustomActionConfig: (cfg: CustomActionConfig) => void;
   onOpenRoadmap: () => void;
+  onToast: (msg: string) => void;
 }
 
 type CheckinTab = 'morning' | 'noon' | 'night' | 'journal';
@@ -99,6 +101,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   store,
   today,
   todayDateStr,
+  nowHour,
   todayBreakdown,
   activeLevel,
   effectiveXp,
@@ -106,8 +109,6 @@ export const TodayView: React.FC<TodayViewProps> = ({
   spendStreak,
   noSpendWeekends,
   dailySideQuest,
-  garminSyncing,
-  garminStatus,
   focusSprintsOpen,
   energyFitnessOpen,
   onToggleFocusSprints,
@@ -122,13 +123,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onOpenHealthModal,
   onQuickAddKm,
   onQuickAddBurn,
-  onSyncGarmin,
   onUpdateToday,
   onClaimGratitudeLoot,
   onToggleSideQuest,
   onToggleCustomAction,
   onUpdateCustomActionConfig,
   onOpenRoadmap,
+  onToast,
 }) => {
   const [activeTab, setActiveTab] = useState<CheckinTab | null>(null);
   const [spendGraphOpen, setSpendGraphOpen] = useState(false);
@@ -138,7 +139,14 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const [lootDraft, setLootDraft] = useState(today.gratitudeLootNote || '');
   const [editingCustomKey, setEditingCustomKey] = useState(false);
   const [customLabelDraft, setCustomLabelDraft] = useState(store.customAction.label);
-  const [customXpDraft, setCustomXpDraft] = useState(String(store.customAction.xp));
+  const [customPillarDraft, setCustomPillarDraft] = useState<Pillar>(store.customAction.pillar);
+
+  // Close an open check-in tab if midnight rollover locks its window
+  useEffect(() => {
+    if (activeTab && !isCheckinUnlocked(activeTab, nowHour)) {
+      setActiveTab(null);
+    }
+  }, [activeTab, nowHour]);
 
   const lootPrompt = useMemo(() => getDailyLootPrompt(todayDateStr), [todayDateStr]);
 
@@ -153,7 +161,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       const k = dateOffset(-i);
       const dt = new Date(k + 'T12:00:00');
       const d = store.days[k];
-      const bd = calcDayXPBreakdown(d, activeLevel, store.goals.cad, store.customAction.xp);
+      const bd = calcDayXPBreakdown(d, activeLevel, store.goals.cad, store.customAction.pillar);
       rows.push({
         date: k,
         label: dt.toLocaleDateString('en-CA', { weekday: 'narrow' }),
@@ -166,7 +174,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
       });
     }
     return rows;
-  }, [store.days, activeLevel, store.goals.cad, store.customAction.xp, todayDateStr]);
+  }, [store.days, activeLevel, store.goals.cad, store.customAction.pillar, todayDateStr]);
 
   // 7-day CAD graph (Level 3)
   const spendChart = useMemo(() => {
@@ -281,17 +289,27 @@ export const TodayView: React.FC<TodayViewProps> = ({
               },
             ] as const
           ).map((t) => {
-            const isOpen = activeTab === t.id;
+            const unlocked = isCheckinUnlocked(t.id, nowHour);
+            const isOpen = unlocked && activeTab === t.id;
+            const lockCaption = getCheckinUnlockCaption(t.id);
             return (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => {
                   triggerHaptic(8);
+                  if (!unlocked) {
+                    onToast(getCheckinLockedToast(t.id));
+                    return;
+                  }
                   setActiveTab((prev) => (prev === t.id ? null : t.id));
                 }}
                 className={`relative flex min-h-[52px] flex-col items-center justify-center rounded-xl px-1 py-2 text-center transition-colors ${
-                  isOpen ? 'text-[var(--bg)]' : 'text-[var(--muted)] hover:text-[var(--text)]'
+                  isOpen
+                    ? 'text-[var(--bg)]'
+                    : unlocked
+                    ? 'text-[var(--muted)] hover:text-[var(--text)]'
+                    : 'text-[var(--muted)] opacity-55'
                 }`}
               >
                 {isOpen && (
@@ -303,15 +321,26 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 )}
                 <span className="relative z-10 text-xs font-bold leading-tight">{t.label}</span>
                 <span
-                  className={`font-mono-num relative z-10 mt-0.5 text-[10px] font-semibold ${
+                  className={`font-mono-num relative z-10 mt-0.5 inline-flex items-center gap-0.5 text-[10px] font-semibold ${
                     isOpen
                       ? 'opacity-80'
+                      : !unlocked
+                      ? 'text-[var(--muted)]'
                       : t.done
                       ? 'text-[var(--accent-2)]'
                       : 'text-[var(--muted)]'
                   }`}
                 >
-                  {t.done ? 'Done ✓' : `+${t.xp} XP`}
+                  {!unlocked ? (
+                    <>
+                      <Lock className="h-2.5 w-2.5" />
+                      {lockCaption}
+                    </>
+                  ) : t.done ? (
+                    'Done ✓'
+                  ) : (
+                    `+${t.xp} XP`
+                  )}
                 </span>
               </button>
             );
@@ -716,7 +745,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
         </div>
 
         <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {/* 10 Push-ups (Lvl 1 | 10 XP x 5 = 50 XP) */}
+          {/* 10 Push-ups (Lvl 1 | 10 XP x 6 = 60 XP) */}
           <motion.button
             type="button"
             whileHover={{ y: -1.5 }}
@@ -735,7 +764,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </div>
                 <div className="font-mono-num text-xs text-[var(--muted)]">
                   Fitness · {pushupAction?.uses ?? 0}/{ACTION_CAPS.PUSHUP_SETS} sets ·{' '}
-                  {pushupAction?.xpEarned ?? 0}/50 XP
+                  {pushupAction?.xpEarned ?? 0}/{ACTION_CAPS.PUSHUP_SETS * ACTION_CAPS.PUSHUP_XP} XP
                 </div>
               </div>
             </div>
@@ -750,7 +779,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
             </span>
           </motion.button>
 
-          {/* 15m Deep Focus (Lvl 1 | 10 XP x 5 = 50 XP) */}
+          {/* 15m Deep Focus (Lvl 1 | 10 XP x 4 = 40 XP) */}
           <motion.button
             type="button"
             whileHover={{ y: -1.5 }}
@@ -769,7 +798,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                 </div>
                 <div className="font-mono-num text-xs text-[var(--muted)]">
                   Focus · {focusAction?.uses ?? 0}/{ACTION_CAPS.FOCUS_BLOCKS} blocks ·{' '}
-                  {focusAction?.xpEarned ?? 0}/50 XP
+                  {focusAction?.xpEarned ?? 0}/{ACTION_CAPS.FOCUS_BLOCKS * ACTION_CAPS.FOCUS_XP} XP
                 </div>
               </div>
             </div>
@@ -822,31 +851,53 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </div>
         )}
 
-        {/* Level 22 Custom XP Action Builder */}
+        {/* Level 22 Custom XP Action Builder (Fixed +25 XP · Selectable Pillar) */}
         {activeLevel >= 22 && (
           <div className="momentum-surface rounded-2xl p-3.5">
             {editingCustomKey ? (
               <div className="space-y-2.5">
-                <div className="text-xs font-semibold text-[var(--text)]">
-                  Edit Custom Habit Key (Level 22 · Max 1 key, max 25 XP/day)
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs font-semibold text-[var(--text)]">
+                    Edit Custom Habit Key
+                  </span>
+                  <span className="font-mono-num text-[11px] font-bold text-[var(--accent-2)]">
+                    Fixed +25 XP/day
+                  </span>
                 </div>
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <input
-                    type="text"
-                    value={customLabelDraft}
-                    onChange={(e) => setCustomLabelDraft(e.target.value)}
-                    placeholder="Habit name"
-                    className="momentum-input sm:col-span-2 !py-2 !text-xs"
-                  />
-                  <input
-                    type="number"
-                    min={1}
-                    max={25}
-                    value={customXpDraft}
-                    onChange={(e) => setCustomXpDraft(e.target.value)}
-                    placeholder="XP (1-25)"
-                    className="momentum-input !py-2 !text-xs"
-                  />
+                <input
+                  type="text"
+                  value={customLabelDraft}
+                  onChange={(e) => setCustomLabelDraft(e.target.value)}
+                  placeholder="Habit name"
+                  className="momentum-input !py-2 !text-xs"
+                />
+                <div className="space-y-1">
+                  <div className="text-[11px] font-medium text-[var(--muted)]">
+                    Counts toward Pillar Cap
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5">
+                    {(['finance', 'fitness', 'mindfulness', 'focus'] as Pillar[]).map((p) => {
+                      const active = customPillarDraft === p;
+                      return (
+                        <button
+                          key={p}
+                          type="button"
+                          onClick={() => {
+                            triggerHaptic(6);
+                            setCustomPillarDraft(p);
+                          }}
+                          className={`min-h-[38px] rounded-xl border px-1.5 text-[11px] font-bold transition-colors ${
+                            active
+                              ? 'border-transparent text-[#05111f]'
+                              : 'border-[var(--border-soft)] bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--text)]'
+                          }`}
+                          style={active ? { backgroundColor: PILLAR_META[p].color } : undefined}
+                        >
+                          {p === 'mindfulness' ? 'Mind' : PILLAR_META[p].label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
                 <div className="flex justify-end gap-2">
                   <button
@@ -859,10 +910,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      const cleanXp = Math.min(25, Math.max(1, Number(customXpDraft) || 15));
                       onUpdateCustomActionConfig({
                         label: customLabelDraft.trim() || 'Custom Habit',
-                        xp: cleanXp,
+                        xp: ACTION_CAPS.CUSTOM_ACTION_XP,
+                        pillar: customPillarDraft,
                       });
                       setEditingCustomKey(false);
                     }}
@@ -883,8 +934,13 @@ export const TodayView: React.FC<TodayViewProps> = ({
                     className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
                       today.customActionDone
                         ? 'bg-[var(--accent-2)] text-[#05111f]'
-                        : 'bg-[var(--surface-strong)] text-[var(--accent)]'
+                        : 'bg-[var(--surface-strong)]'
                     }`}
+                    style={
+                      today.customActionDone
+                        ? undefined
+                        : { color: PILLAR_META[store.customAction.pillar].color }
+                    }
                   >
                     {today.customActionDone ? (
                       <Check className="h-4 w-4" />
@@ -897,7 +953,10 @@ export const TodayView: React.FC<TodayViewProps> = ({
                       {store.customAction.label}
                     </div>
                     <div className="font-mono-num text-xs text-[var(--muted)]">
-                      Custom Key · Lvl 22 · +{store.customAction.xp} XP{' '}
+                      <span style={{ color: PILLAR_META[store.customAction.pillar].color }}>
+                        {PILLAR_META[store.customAction.pillar].label}
+                      </span>{' '}
+                      · Lvl 22 · +{ACTION_CAPS.CUSTOM_ACTION_XP} XP{' '}
                       {today.customActionDone ? '· Done' : '· 0/1'}
                     </div>
                   </div>
@@ -906,7 +965,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   type="button"
                   onClick={() => {
                     setCustomLabelDraft(store.customAction.label);
-                    setCustomXpDraft(String(store.customAction.xp));
+                    setCustomPillarDraft(store.customAction.pillar);
                     setEditingCustomKey(true);
                   }}
                   className="min-h-[40px] rounded-xl bg-[var(--surface-strong)] px-3 text-xs font-semibold text-[var(--muted)] hover:text-[var(--text)]"
@@ -1014,35 +1073,15 @@ export const TodayView: React.FC<TodayViewProps> = ({
           </button>
 
           {energyFitnessOpen && (
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={onSyncGarmin}
-                disabled={garminSyncing}
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)] disabled:opacity-60"
-              >
-                <RefreshCw className={`h-3.5 w-3.5 ${garminSyncing ? 'animate-spin text-[var(--accent)]' : ''}`} />
-                Garmin Sync
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenHealthModal('Edit Calories, km & kg')}
-                className="inline-flex min-h-[40px] items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
-              >
-                Edit All
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => onOpenHealthModal('Edit Calories, km & kg')}
+              className="inline-flex min-h-[40px] shrink-0 items-center rounded-xl bg-[var(--surface)] border border-[var(--border-soft)] px-3 text-xs font-semibold text-[var(--text)] transition-colors hover:bg-[var(--surface-hover)]"
+            >
+              Edit All
+            </button>
           )}
         </div>
-
-        {energyFitnessOpen && garminStatus && (
-          <p
-            className="text-xs font-medium"
-            style={{ color: garminStatus.error ? 'var(--rose)' : 'var(--accent-2)' }}
-          >
-            {garminStatus.msg}
-          </p>
-        )}
 
         {/* The 2 Pies — Always visible; tapping while closed expands the full section */}
         <div className="grid grid-cols-2 gap-3">
@@ -1373,20 +1412,31 @@ export const TodayView: React.FC<TodayViewProps> = ({
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* Zero-Spend Bonus — Active at Level 1 */}
-          <button
-            type="button"
-            onClick={onClaimZeroSpend}
-            className={`min-h-[44px] rounded-xl px-4 text-xs font-bold transition-transform active:scale-95 ${
-              today.zeroSpendLocked && today.cad === 0
-                ? 'bg-emerald-500/20 text-[var(--accent-2)]'
-                : 'bg-amber-500/18 text-[var(--warm)] hover:bg-amber-500/25'
-            }`}
-          >
-            {today.zeroSpendLocked && today.cad === 0
-              ? 'Zero-Spend Claimed (+65 XP)'
-              : 'Zero-Spend Day (+65 XP)'}
-          </button>
+          {/* Zero-Spend Bonus — Active at Level 1, strictly between 7:00 PM and 11:59 PM */}
+          {(() => {
+            const zeroSpendClaimed = today.zeroSpendLocked && today.cad === 0;
+            const zeroSpendOpen = isZeroSpendWindowOpen(nowHour);
+            return (
+              <button
+                type="button"
+                onClick={onClaimZeroSpend}
+                className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-4 text-xs font-bold transition-transform active:scale-95 ${
+                  zeroSpendClaimed
+                    ? 'bg-emerald-500/20 text-[var(--accent-2)]'
+                    : zeroSpendOpen
+                    ? 'bg-amber-500/18 text-[var(--warm)] hover:bg-amber-500/25'
+                    : 'bg-[var(--surface)] border border-[var(--border-soft)] text-[var(--muted)] opacity-75'
+                }`}
+              >
+                {!zeroSpendClaimed && !zeroSpendOpen && <Lock className="h-3.5 w-3.5" />}
+                {zeroSpendClaimed
+                  ? 'Zero-Spend Claimed (+65 XP)'
+                  : zeroSpendOpen
+                  ? 'Zero-Spend Day (+65 XP)'
+                  : 'Zero-Spend · Unlocks 7 PM'}
+              </button>
+            );
+          })()}
 
           {/* Under-Budget Bonus — Unlocks at Level 45 */}
           {activeLevel >= 45 ? (
