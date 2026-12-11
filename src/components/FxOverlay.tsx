@@ -8,6 +8,7 @@ const DIAMOND_XP_BUBBLE = '/assets/aistudio/Diamond_xp_bubble_d30d8cd3.png';
 
 const DIAMOND_SPARK_PALETTE = ['#38bdf8', '#0284c7', '#bae6fd', '#818cf8', '#ffffff'];
 const OBSIDIAN_SPARK_PALETTE = ['#fef08a', '#f3d27a', '#d4a63a', '#f59e0b', '#fffbeb'];
+const MINECRAFT_SPARK_PALETTE = ['#80ff20', '#4de8e0', '#facc15', '#22c55e', '#d9f99d'];
 
 const StarSparkSvg: React.FC<{ color: string; size?: number }> = ({ color, size = 14 }) => (
   <svg
@@ -23,6 +24,35 @@ const StarSparkSvg: React.FC<{ color: string; size?: number }> = ({ color, size 
       fill={color}
     />
     <circle cx="12" cy="12" r="2.2" fill="#ffffff" />
+  </svg>
+);
+
+const MinecraftXpOrbSvg: React.FC<{ size?: number; warm?: boolean }> = ({
+  size = 16,
+  warm = false,
+}) => (
+  <svg
+    width={size}
+    height={size}
+    viewBox="0 0 20 20"
+    fill="none"
+    aria-hidden="true"
+    style={{
+      filter: warm
+        ? 'drop-shadow(0 0 6px rgba(250, 204, 21, 0.85))'
+        : 'drop-shadow(0 0 6px rgba(128, 255, 32, 0.88))',
+    }}
+  >
+    <circle
+      cx="10"
+      cy="10"
+      r="7.6"
+      fill={warm ? '#fde047' : '#80ff20'}
+      stroke={warm ? '#713f12' : '#14532d'}
+      strokeWidth="1.6"
+    />
+    <circle cx="10" cy="10" r="4.6" fill={warm ? '#fef9c3' : '#d9f99d'} opacity="0.85" />
+    <rect x="6.5" y="6.2" width="2.8" height="2.8" fill="#ffffff" />
   </svg>
 );
 
@@ -94,6 +124,7 @@ export const FxOverlay: React.FC<{
 }> = ({ pops, bursts, ripples, orbs, activeTheme }) => {
   const isDiamond = activeTheme === 'diamond';
   const isObsidian = activeTheme === 'obsidian';
+  const isMinecraft = activeTheme === 'minecraft';
 
   return (
     <div
@@ -107,6 +138,8 @@ export const FxOverlay: React.FC<{
             ? '#38bdf8'
             : isObsidian
             ? '#f3d27a'
+            : isMinecraft
+            ? '#80ff20'
             : TONE_COLOR[r.tone || 'emerald'];
           const maxScale = r.major ? 2.8 : 2.1;
           return (
@@ -122,11 +155,13 @@ export const FxOverlay: React.FC<{
                     ? '0 0 18px rgba(56, 189, 248, 0.65), inset 0 0 10px rgba(255, 255, 255, 0.85)'
                     : isObsidian
                     ? '0 0 20px rgba(229, 184, 75, 0.72), inset 0 0 10px rgba(254, 240, 176, 0.55)'
+                    : isMinecraft
+                    ? '0 0 18px rgba(128, 255, 32, 0.72), inset 0 0 10px rgba(77, 232, 224, 0.45)'
                     : `0 0 18px ${color}`,
                 }}
                 className="absolute -top-7 -left-7 h-14 w-14 rounded-full border-2"
               />
-              {(r.major || isDiamond || isObsidian) && (
+              {(r.major || isDiamond || isObsidian || isMinecraft) && (
                 <motion.span
                   initial={{ opacity: 0.8, scale: 0.2 }}
                   animate={{ opacity: 0, scale: maxScale * (r.major ? 1.28 : 1.12) }}
@@ -137,7 +172,13 @@ export const FxOverlay: React.FC<{
                     ease: [0.16, 1, 0.3, 1],
                   }}
                   style={{
-                    borderColor: isDiamond ? '#bae6fd' : isObsidian ? '#fef08a' : color,
+                    borderColor: isDiamond
+                      ? '#bae6fd'
+                      : isObsidian
+                      ? '#fef08a'
+                      : isMinecraft
+                      ? '#4de8e0'
+                      : color,
                   }}
                   className="absolute -top-7 -left-7 h-14 w-14 rounded-full border"
                 />
@@ -176,6 +217,33 @@ export const FxOverlay: React.FC<{
                         size={r.major ? 14 : 11}
                       />
                     </motion.span>
+                  );
+                })}
+              {isMinecraft &&
+                RIPPLE_STAR_CORNERS.map((dir, cIdx) => {
+                  const spread = r.major ? 50 : 34;
+                  const pxColor = cIdx % 2 === 0 ? '#80ff20' : '#4de8e0';
+                  return (
+                    <motion.span
+                      key={`mc-rip-px-${cIdx}`}
+                      initial={{ opacity: 0, x: 0, y: 0, scale: 0.5 }}
+                      animate={{
+                        opacity: [0, 1, 0],
+                        x: dir.x * spread,
+                        y: dir.y * spread,
+                        scale: [0.6, 1.15, 0.3],
+                      }}
+                      transition={{
+                        duration: 0.52,
+                        delay: cIdx * 0.025,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      style={{
+                        backgroundColor: pxColor,
+                        boxShadow: `0 0 8px ${pxColor}`,
+                      }}
+                      className="absolute -top-1 -left-1 h-2 w-2 rounded-[1px]"
+                    />
                   );
                 })}
             </div>
@@ -257,6 +325,35 @@ export const FxOverlay: React.FC<{
             );
           }
 
+          if (isMinecraft) {
+            return (
+              <motion.div
+                key={o.id}
+                initial={{
+                  opacity: 0,
+                  x: o.startX,
+                  y: o.startY,
+                  scale: 0.45,
+                }}
+                animate={{
+                  opacity: [0, 1, 1, 0.95, 0],
+                  x: [o.startX, o.midX, o.endX],
+                  y: [o.startY, o.midY, o.endY],
+                  scale: [0.6, 1.2, 0.95, 0.35],
+                }}
+                exit={{ opacity: 0 }}
+                transition={{
+                  duration: 0.48,
+                  delay: o.delay,
+                  ease: [0.22, 1, 0.36, 1],
+                }}
+                className="fixed top-0 left-0 -mt-2 -ml-2 flex h-4 w-4 items-center justify-center"
+              >
+                <MinecraftXpOrbSvg size={16} warm={idx % 3 === 1} />
+              </motion.div>
+            );
+          }
+
           return (
             <motion.span
               key={o.id}
@@ -295,6 +392,8 @@ export const FxOverlay: React.FC<{
             ? DIAMOND_SPARK_PALETTE
             : isObsidian
             ? OBSIDIAN_SPARK_PALETTE
+            : isMinecraft
+            ? MINECRAFT_SPARK_PALETTE
             : TONE_SPARK_PALETTE[b.tone || 'emerald'];
           return (
             <div key={b.id} className="fixed" style={{ left: b.x, top: b.y }}>
@@ -444,6 +543,56 @@ export const FxOverlay: React.FC<{
                   );
                 }
 
+                if (isMinecraft) {
+                  if (i % 5 === 0) {
+                    const orbSize = b.major ? 16 : 13;
+                    return (
+                      <motion.span
+                        key={i}
+                        initial={{ opacity: 1, x: 0, y: 0, scale: 0.45 }}
+                        animate={{
+                          opacity: [1, 1, 0],
+                          x: dx * 0.9,
+                          y: dy * 0.9,
+                          scale: [0.6, 1.12, 0.25],
+                        }}
+                        transition={{
+                          duration: b.major ? 0.78 : 0.64,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        style={{
+                          marginLeft: -orbSize / 2,
+                          marginTop: -orbSize / 2,
+                        }}
+                        className="absolute top-0 left-0"
+                      >
+                        <MinecraftXpOrbSvg size={orbSize} warm={i % 2 === 1} />
+                      </motion.span>
+                    );
+                  }
+                  return (
+                    <motion.span
+                      key={i}
+                      initial={{ opacity: 1, x: 0, y: 0, scale: 1.15 }}
+                      animate={{
+                        opacity: [1, 1, 0],
+                        x: dx,
+                        y: dy,
+                        scale: 0.2,
+                      }}
+                      transition={{
+                        duration: b.major ? 0.74 : 0.6,
+                        ease: [0.16, 1, 0.3, 1],
+                      }}
+                      style={{
+                        backgroundColor: color,
+                        boxShadow: `0 0 8px ${color}`,
+                      }}
+                      className="absolute -top-1 -left-1 h-2 w-2 rounded-[1px]"
+                    />
+                  );
+                }
+
                 const isDiamondShard = i % 3 === 0 || isObsidian;
                 return (
                   <motion.span
@@ -490,6 +639,8 @@ export const FxOverlay: React.FC<{
             ? '#0369a1'
             : isObsidian
             ? '#f7d982'
+            : isMinecraft
+            ? '#80ff20'
             : TONE_COLOR[p.tone || 'emerald'];
           return (
             <motion.div
@@ -510,6 +661,8 @@ export const FxOverlay: React.FC<{
                   ? '0 0 10px rgba(255, 255, 255, 0.98), 0 0 18px rgba(56, 189, 248, 0.65)'
                   : isObsidian
                   ? '0 2px 12px rgba(0, 0, 0, 0.95), 0 0 18px rgba(229, 184, 75, 0.78)'
+                  : isMinecraft
+                  ? '2px 2px 0 rgba(12, 24, 6, 0.96), 0 0 14px rgba(128, 255, 32, 0.72)'
                   : `0 0 18px ${color}, 0 2px 10px rgba(0, 0, 0, 0.6)`,
               }}
               className={`font-mono-num fixed inline-flex -translate-x-1/2 items-center gap-1 whitespace-nowrap font-extrabold tracking-tight ${
@@ -525,9 +678,11 @@ export const FxOverlay: React.FC<{
                 />
               )}
               {isObsidian && <StarSparkSvg color="#fef08a" size={p.major ? 14 : 11} />}
+              {isMinecraft && <MinecraftXpOrbSvg size={p.major ? 17 : 14} />}
               <span>{p.label}</span>
               {isDiamond && <StarSparkSvg color="#38bdf8" size={p.major ? 14 : 11} />}
               {isObsidian && <StarSparkSvg color="#d4a63a" size={p.major ? 13 : 10} />}
+              {isMinecraft && <MinecraftXpOrbSvg size={p.major ? 14 : 12} warm />}
             </motion.div>
           );
         })}

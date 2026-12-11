@@ -12,6 +12,7 @@ export type ThemeMode =
   | 'dark'
   | 'light'
   | 'bronze'
+  | 'minecraft'
   | 'silver'
   | 'gold'
   | 'diamond'
@@ -21,6 +22,7 @@ export const THEME_UNLOCK_LEVELS: Record<ThemeMode, number> = {
   dark: 1,
   light: 1,
   bronze: 11,
+  minecraft: 17,
   silver: 21,
   gold: 31,
   diamond: 41,

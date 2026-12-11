@@ -17,6 +17,9 @@ const DIAMOND_RING_FILLER = '/assets/aistudio/Diamond_ring_filler_8947a9f1.jpg';
 const DIAMOND_XP_BUBBLE = '/assets/aistudio/Diamond_xp_bubble_d30d8cd3.png';
 const OBSIDIAN_KEY_BG = '/assets/aistudio/obsidian_3_keys_2c1488f5.jpg';
 const OBSIDIAN_RING_INNER = '/assets/aistudio/Obsidian_inside_the_ring_21da47a1.jpg';
+const MINECRAFT_KEY_BG = '/assets/aistudio/minecraft_3_keys_background_8d4b5426.jpeg';
+const MINECRAFT_RING_FILLER = '/assets/aistudio/Ring_filler_64fc1d5e.jpeg';
+const MINECRAFT_RING_INNER = '/assets/aistudio/Minecraft_inside_ring_3983d51f.jpeg';
 
 const DiamondStarSvg: React.FC<{
   className?: string;
@@ -70,6 +73,22 @@ const AMBIENT_OBSIDIAN_SPARKLES: Array<{
   { top: '15%', left: '3%', size: 'h-2.5 w-2.5', delay: '1.6s', dur: '3.5s', color: '#f3d27a' },
 ];
 
+const AMBIENT_MINECRAFT_SPARKLES: Array<{
+  top: string;
+  left: string;
+  size: string;
+  delay: string;
+  dur: string;
+  color: string;
+}> = [
+  { top: '-4px', left: '54%', size: 'h-2 w-2', delay: '0.1s', dur: '2.6s', color: '#80ff20' },
+  { top: '16%', left: '95%', size: 'h-1.5 w-1.5', delay: '0.9s', dur: '3.0s', color: '#4de8e0' },
+  { top: '76%', left: '92%', size: 'h-2 w-2', delay: '1.5s', dur: '2.8s', color: '#facc15' },
+  { top: '95%', left: '40%', size: 'h-1.5 w-1.5', delay: '2.0s', dur: '3.2s', color: '#80ff20' },
+  { top: '68%', left: '-3px', size: 'h-2 w-2', delay: '0.5s', dur: '2.7s', color: '#4de8e0' },
+  { top: '14%', left: '2%', size: 'h-1.5 w-1.5', delay: '1.3s', dur: '3.1s', color: '#a3e635' },
+];
+
 const RING_RADIUS = 84;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
@@ -119,6 +138,10 @@ const THEME_RING_STOPS: Partial<
     stops: ['#ffe2c6', '#e68c4c', '#9c4c1b'],
     glow: 'radial-gradient(circle, rgba(242, 156, 94, 0.42) 0%, transparent 72%)',
   },
+  minecraft: {
+    stops: ['#80ff20', '#4de8e0', '#2b6cb0'],
+    glow: 'radial-gradient(circle, rgba(77, 232, 224, 0.34) 0%, rgba(128, 255, 32, 0.16) 48%, transparent 74%)',
+  },
   silver: {
     stops: ['#ffffff', '#cbd5e1', '#64748b'],
     glow: 'radial-gradient(circle, rgba(241, 245, 249, 0.38) 0%, transparent 72%)',
@@ -156,6 +179,7 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
   const isCentury = progress.level >= 50;
   const isDiamond = activeTheme === 'diamond';
   const isObsidian = activeTheme === 'obsidian';
+  const isMinecraft = activeTheme === 'minecraft';
   const dashOffset = RING_CIRCUMFERENCE * (1 - progress.progressRatio);
   const customRing = THEME_RING_STOPS[activeTheme];
   const calAction = todayBreakdown.actions.find((a) => a.id === 'calories');
@@ -290,6 +314,56 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
                   })}
                 </>
               )}
+              {isMinecraft && (
+                <>
+                  <motion.div
+                    key={`mc-flare-outer-${pulseTick}`}
+                    aria-hidden="true"
+                    initial={{ opacity: 0.85, scale: 0.88 }}
+                    animate={{ opacity: 0, scale: 1.42 }}
+                    transition={{ duration: 0.64, delay: 0.04, ease: [0.16, 1, 0.3, 1] }}
+                    className="pointer-events-none absolute inset-0 rounded-full border-2 border-[#80ff20]/85"
+                    style={{
+                      boxShadow: '0 0 24px rgba(128, 255, 32, 0.62)',
+                    }}
+                  />
+                  {PULSE_STAR_ANGLES.map((deg, idx) => {
+                    const rad = (deg * Math.PI) / 180;
+                    const startR = 86;
+                    const endR = idx % 2 === 0 ? 116 : 106;
+                    const color =
+                      idx % 3 === 0 ? '#80ff20' : idx % 3 === 1 ? '#4de8e0' : '#facc15';
+                    return (
+                      <motion.span
+                        key={`mc-ring-px-${pulseTick}-${deg}`}
+                        aria-hidden="true"
+                        initial={{
+                          opacity: 0,
+                          x: Math.cos(rad) * startR,
+                          y: Math.sin(rad) * startR,
+                          scale: 0.5,
+                        }}
+                        animate={{
+                          opacity: [0, 1, 1, 0],
+                          x: Math.cos(rad) * endR,
+                          y: Math.sin(rad) * endR,
+                          scale: [0.6, 1.2, 0.3],
+                        }}
+                        transition={{
+                          duration: 0.58,
+                          delay: (idx % 4) * 0.03,
+                          ease: [0.16, 1, 0.3, 1],
+                        }}
+                        style={{
+                          backgroundColor: color,
+                          boxShadow: `0 0 8px ${color}`,
+                        }}
+                        className="pointer-events-none absolute top-1/2 left-1/2 -mt-1 -ml-1 h-2 w-2 rounded-[1px]"
+                      />
+                    );
+                  })}
+                </>
+              )}
             </>
           )}
 
@@ -344,6 +418,25 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
               >
                 <DiamondStarSvg className={sp.size} color={sp.color} />
               </span>
+            ))}
+
+          {isMinecraft &&
+            AMBIENT_MINECRAFT_SPARKLES.map((sp, i) => (
+              <span
+                key={`mc-sp-${i}`}
+                aria-hidden="true"
+                className={`diamond-twinkle pointer-events-none absolute z-10 rounded-[1px] ${sp.size}`}
+                style={
+                  {
+                    top: sp.top,
+                    left: sp.left,
+                    backgroundColor: sp.color,
+                    '--twinkle-delay': sp.delay,
+                    '--twinkle-dur': sp.dur,
+                    boxShadow: `0 0 8px ${sp.color}`,
+                  } as React.CSSProperties
+                }
+              />
             ))}
 
           {isDiamond ? (
@@ -656,6 +749,164 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
                 </g>
               )}
             </svg>
+          ) : isMinecraft ? (
+            <svg
+              className="h-full w-full overflow-visible"
+              viewBox="0 0 200 200"
+              aria-label={`Level ${progress.level} Minecraft progress ring`}
+            >
+              <defs>
+                <clipPath id="minecraftRingInnerClip">
+                  <circle cx="100" cy="100" r={RING_RADIUS - 7} />
+                </clipPath>
+                <pattern
+                  id="minecraftRingWaterPattern"
+                  patternUnits="userSpaceOnUse"
+                  width="96"
+                  height="96"
+                  patternTransform="rotate(90 100 100)"
+                >
+                  <image
+                    href={MINECRAFT_RING_FILLER}
+                    x="0"
+                    y="0"
+                    width="96"
+                    height="96"
+                    preserveAspectRatio="xMidYMid slice"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
+                </pattern>
+                <radialGradient id="minecraftInnerScrim" cx="50%" cy="50%" r="50%">
+                  <stop offset="0%" stopColor="#0a160a" stopOpacity="0.68" />
+                  <stop offset="56%" stopColor="#0b170b" stopOpacity="0.38" />
+                  <stop offset="86%" stopColor="#091309" stopOpacity="0.54" />
+                  <stop offset="100%" stopColor="#060d06" stopOpacity="0.80" />
+                </radialGradient>
+                <linearGradient id="minecraftWaterGloss" x1="0%" y1="0%" x2="100%" y2="100%">
+                  <stop offset="0%" stopColor="#e0f7ff" stopOpacity="0.82" />
+                  <stop offset="48%" stopColor="#4de8e0" stopOpacity="0.32" />
+                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.18" />
+                </linearGradient>
+                <radialGradient id="minecraftXpOrbGrad" cx="38%" cy="35%" r="65%">
+                  <stop offset="0%" stopColor="#fffde7" />
+                  <stop offset="42%" stopColor="#a8ff3e" />
+                  <stop offset="82%" stopColor="#22c55e" />
+                  <stop offset="100%" stopColor="#14532d" />
+                </radialGradient>
+              </defs>
+
+              {/* Clipped pixelated oak leaves texture inside the ring */}
+              <g clipPath="url(#minecraftRingInnerClip)">
+                <image
+                  href={MINECRAFT_RING_INNER}
+                  x={100 - (RING_RADIUS - 7)}
+                  y={100 - (RING_RADIUS - 7)}
+                  width={(RING_RADIUS - 7) * 2}
+                  height={(RING_RADIUS - 7) * 2}
+                  preserveAspectRatio="xMidYMid slice"
+                  style={{ imageRendering: 'pixelated' }}
+                />
+                <circle
+                  cx="100"
+                  cy="100"
+                  r={RING_RADIUS - 7}
+                  fill="url(#minecraftInnerScrim)"
+                />
+              </g>
+
+              {/* Outer & inner crisp stone/grass frame hairlines */}
+              <circle
+                cx="100"
+                cy="100"
+                r={RING_RADIUS + 7.5}
+                fill="none"
+                stroke="rgba(128, 255, 32, 0.36)"
+                strokeWidth="1.2"
+              />
+              <circle
+                cx="100"
+                cy="100"
+                r={RING_RADIUS - 7}
+                fill="none"
+                stroke="rgba(128, 255, 32, 0.48)"
+                strokeWidth="1.4"
+              />
+
+              {/* Dark cobblestone ring track */}
+              <circle
+                cx="100"
+                cy="100"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="rgba(18, 26, 22, 0.78)"
+                strokeWidth="13.5"
+              />
+
+              {/* Aqua water glow halo under the progress stroke */}
+              <motion.circle
+                cx="100"
+                cy="100"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="#38bdf8"
+                strokeOpacity="0.34"
+                strokeWidth="16"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                transform="rotate(-90 100 100)"
+                initial={false}
+                animate={{ strokeDashoffset: dashOffset }}
+                transition={{ type: 'spring', stiffness: 120, damping: 22 }}
+              />
+
+              {/* Pixelated Minecraft water block filler progress stroke */}
+              <motion.circle
+                cx="100"
+                cy="100"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="url(#minecraftRingWaterPattern)"
+                strokeWidth="13.5"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                transform="rotate(-90 100 100)"
+                initial={false}
+                animate={{ strokeDashoffset: dashOffset }}
+                transition={{ type: 'spring', stiffness: 120, damping: 22 }}
+              />
+
+              {/* Crisp water specular highlight along the filled arc */}
+              <motion.circle
+                cx="100"
+                cy="100"
+                r={RING_RADIUS}
+                fill="none"
+                stroke="url(#minecraftWaterGloss)"
+                strokeWidth="2.8"
+                strokeLinecap="round"
+                strokeDasharray={RING_CIRCUMFERENCE}
+                transform="rotate(-90 100 100)"
+                initial={false}
+                animate={{ strokeDashoffset: dashOffset }}
+                transition={{ type: 'spring', stiffness: 120, damping: 22 }}
+              />
+
+              {/* Glowing Minecraft XP Orb perched at the leading edge of XP progress */}
+              {progress.progressRatio > 0.01 && (
+                <g transform={`translate(${tipX}, ${tipY})`}>
+                  <circle r="9.5" fill="rgba(128, 255, 32, 0.30)" />
+                  <g className="minecraft-tip-orb">
+                    <circle
+                      r="5.6"
+                      fill="url(#minecraftXpOrbGrad)"
+                      stroke="#14532d"
+                      strokeWidth="0.9"
+                    />
+                    <rect x="-2.4" y="-2.6" width="2.1" height="2.1" fill="#ffffff" opacity="0.92" />
+                  </g>
+                </g>
+              )}
+            </svg>
           ) : (
             <svg
               className="h-full w-full -rotate-90 overflow-visible"
@@ -714,6 +965,8 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
             style={
               isObsidian
                 ? { textShadow: '0 2px 12px rgba(0, 0, 0, 0.92), 0 0 22px rgba(0, 0, 0, 0.78)' }
+                : isMinecraft
+                ? { textShadow: '2px 2px 0 rgba(8, 16, 8, 0.94), 0 0 14px rgba(0, 0, 0, 0.85)' }
                 : undefined
             }
           >
@@ -722,6 +975,8 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
               style={{
                 color: isObsidian
                   ? '#f3d27a'
+                  : isMinecraft
+                  ? '#80ff20'
                   : isLegend
                   ? 'var(--warm)'
                   : 'var(--accent-2)',
@@ -766,6 +1021,12 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
                       textShadow:
                         '0 2px 14px rgba(0, 0, 0, 0.95), 0 0 18px rgba(229, 184, 75, 0.32)',
                     }
+                  : isMinecraft
+                  ? {
+                      color: '#ffffff',
+                      textShadow:
+                        '2px 3px 0 rgba(9, 20, 9, 0.96), 0 0 18px rgba(128, 255, 32, 0.36)',
+                    }
                   : undefined
               }
             >
@@ -773,7 +1034,11 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
             </motion.span>
             <span
               className={`font-mono-num mt-0.5 text-xs font-medium ${
-                isObsidian ? 'text-[#e7dec9]' : 'text-[var(--muted)]'
+                isObsidian
+                  ? 'text-[#e7dec9]'
+                  : isMinecraft
+                  ? 'text-[#e8f8df]'
+                  : 'text-[var(--muted)]'
               }`}
             >
               {progress.isMaxLevel ? (
@@ -787,7 +1052,13 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
             </span>
             <span
               className="font-mono-num mt-0.5 text-[11px] font-semibold"
-              style={{ color: isLegend ? 'var(--warm)' : 'var(--accent)' }}
+              style={{
+                color: isMinecraft
+                  ? '#4de8e0'
+                  : isLegend
+                  ? 'var(--warm)'
+                  : 'var(--accent)',
+              }}
             >
               <AnimatedNumber value={progress.totalXp} /> / {MAX_XP.toLocaleString()} XP
             </span>
@@ -1116,6 +1387,138 @@ export const HeroPanel: React.FC<HeroPanelProps> = ({
               <div
                 className="relative z-10 mt-0.5 text-[11px] font-semibold text-[#d9cba8]"
                 style={{ textShadow: '0 1px 6px rgba(0, 0, 0, 0.9)' }}
+              >
+                7d km
+              </div>
+            </motion.div>
+          </div>
+        ) : isMinecraft ? (
+          <div className="mt-5 grid w-full grid-cols-3 gap-2.5">
+            {/* Key 1: Streak (Minecraft Oak Wood Sign) */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+              className="minecraft-kpi-key rounded-xl px-2.5 py-3 text-center"
+            >
+              <div
+                aria-hidden="true"
+                className="minecraft-pixel pointer-events-none absolute inset-0 bg-no-repeat"
+                style={{
+                  backgroundImage: `url(${MINECRAFT_KEY_BG})`,
+                  backgroundSize: '100% 100%',
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 50%, rgba(36, 21, 8, 0.42) 0%, rgba(28, 16, 6, 0.24) 68%, rgba(18, 10, 4, 0.14) 100%)',
+                }}
+              />
+              <div className="relative z-10 flex items-center justify-center gap-1 text-[#fde047]">
+                <Flame className="h-3.5 w-3.5 drop-shadow-[1px_1px_0_rgba(28,16,5,0.95)]" />
+                <span
+                  className="font-mono-num text-base font-extrabold text-[#fffef5]"
+                  style={{ textShadow: '1.5px 1.5px 0 rgba(28, 16, 5, 0.96)' }}
+                >
+                  {streak}d
+                </span>
+              </div>
+              <div
+                className="relative z-10 mt-0.5 text-[11px] font-bold text-[#fef3d6]"
+                style={{ textShadow: '1px 1px 0 rgba(28, 16, 5, 0.94)' }}
+              >
+                Streak
+              </div>
+            </motion.div>
+
+            {/* Key 2: Daily XP / Max (Minecraft Oak Wood Sign + XP Shimmer) */}
+            <motion.div
+              key={`kpi-xp-${pulseTick}`}
+              initial={pulseTick > 0 ? { scale: 1.08 } : false}
+              animate={{ scale: 1 }}
+              whileHover={{ y: -2 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 24 }}
+              className="minecraft-kpi-key rounded-xl px-2.5 py-3 text-center"
+            >
+              <div
+                aria-hidden="true"
+                className="minecraft-pixel pointer-events-none absolute inset-0 bg-no-repeat"
+                style={{
+                  backgroundImage: `url(${MINECRAFT_KEY_BG})`,
+                  backgroundSize: '100% 100%',
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 50%, rgba(36, 21, 8, 0.44) 0%, rgba(28, 16, 6, 0.26) 68%, rgba(18, 10, 4, 0.16) 100%)',
+                }}
+              />
+              {pulseTick > 0 && (
+                <span
+                  key={`mc-kpi-pulse-sheen-${pulseTick}`}
+                  aria-hidden="true"
+                  className="minecraft-pulse-sheen pointer-events-none absolute inset-y-0 left-0 z-10 w-2/3"
+                />
+              )}
+              <div className="relative z-10 flex items-center justify-center gap-1 text-[#80ff20]">
+                <Zap className="h-3.5 w-3.5 drop-shadow-[1px_1px_0_rgba(20,30,8,0.95)]" />
+                <span
+                  className="font-mono-num text-base font-extrabold text-[#9dff4d]"
+                  style={{
+                    textShadow:
+                      '1.5px 1.5px 0 rgba(18, 28, 6, 0.96), 0 0 10px rgba(128, 255, 32, 0.35)',
+                  }}
+                >
+                  +<AnimatedNumber value={todayBreakdown.coreXp} />
+                </span>
+              </div>
+              <div
+                className="font-mono-num relative z-10 mt-0.5 text-[11px] font-bold text-[#fef3d6]"
+                style={{ textShadow: '1px 1px 0 rgba(28, 16, 5, 0.94)' }}
+              >
+                of {todayBreakdown.maxCoreDailyXp} max
+              </div>
+            </motion.div>
+
+            {/* Key 3: 7d km (Minecraft Oak Wood Sign) */}
+            <motion.div
+              whileHover={{ y: -2 }}
+              transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+              className="minecraft-kpi-key rounded-xl px-2.5 py-3 text-center"
+            >
+              <div
+                aria-hidden="true"
+                className="minecraft-pixel pointer-events-none absolute inset-0 bg-no-repeat"
+                style={{
+                  backgroundImage: `url(${MINECRAFT_KEY_BG})`,
+                  backgroundSize: '100% 100%',
+                }}
+              />
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 50%, rgba(36, 21, 8, 0.42) 0%, rgba(28, 16, 6, 0.24) 68%, rgba(18, 10, 4, 0.14) 100%)',
+                }}
+              />
+              <div className="relative z-10 flex items-center justify-center gap-1 text-[#4de8e0]">
+                <Footprints className="h-3.5 w-3.5 drop-shadow-[1px_1px_0_rgba(14,24,26,0.95)]" />
+                <span
+                  className="font-mono-num text-base font-extrabold text-[#fffef5]"
+                  style={{ textShadow: '1.5px 1.5px 0 rgba(28, 16, 5, 0.96)' }}
+                >
+                  <AnimatedNumber value={weeklyKm} formatter={(n) => n.toFixed(1)} />
+                </span>
+              </div>
+              <div
+                className="relative z-10 mt-0.5 text-[11px] font-bold text-[#fef3d6]"
+                style={{ textShadow: '1px 1px 0 rgba(28, 16, 5, 0.94)' }}
               >
                 7d km
               </div>

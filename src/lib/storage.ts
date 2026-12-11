@@ -167,6 +167,7 @@ export function loadStore(): MomentumStore {
       'dark',
       'light',
       'bronze',
+      'minecraft',
       'silver',
       'gold',
       'diamond',

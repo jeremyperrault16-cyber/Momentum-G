@@ -76,6 +76,9 @@ import diamondGemImg from './assets/images/diamond_gem_icon_1796783672447.jpg';
 
 const OBSIDIAN_LOGO_IMG = '/assets/aistudio/Obsidian_Logo_907b3827.png';
 const OBSIDIAN_BG_IMG = '/assets/aistudio/Background_Obsidian_213e5fd8.jpg';
+const MINECRAFT_LOGO_IMG = '/assets/aistudio/Grass_Block_for_logo_ea80101a.webp';
+const MINECRAFT_BG_DESKTOP = '/assets/aistudio/Minecraft_background_22accffc.jpeg';
+const MINECRAFT_BG_MOBILE = '/assets/aistudio/Minecraft_background_phone_mode_da1bf1fc.jpeg';
 
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.FC<{ className?: string }> }> = [
   { id: 'today', label: 'Today', icon: Sparkles },
@@ -112,6 +115,7 @@ const THEME_META_COLORS: Record<ThemeMode, string> = {
   dark: '#080c15',
   light: '#f4f7fc',
   bronze: '#1a100a',
+  minecraft: '#121613',
   silver: '#131822',
   gold: '#2b2009',
   diamond: '#f1f7fd',
@@ -120,6 +124,7 @@ const THEME_META_COLORS: Record<ThemeMode, string> = {
 
 const METALLIC_EDITION_LABELS: Partial<Record<ThemeMode, string>> = {
   bronze: 'Bronze',
+  minecraft: 'Minecraft',
   silver: 'Silver',
   gold: 'Gold',
   diamond: 'Diamond',
@@ -537,7 +542,8 @@ export default function App() {
 
       const isDiamondTheme = storeRef.current.theme === 'diamond';
       const isObsidianTheme = storeRef.current.theme === 'obsidian';
-      const isLuxeTheme = isDiamondTheme || isObsidianTheme;
+      const isMinecraftTheme = storeRef.current.theme === 'minecraft';
+      const isLuxeTheme = isDiamondTheme || isObsidianTheme || isMinecraftTheme;
       spawnPop(popLabel, tone, e, major);
       spawnRipple(tone, e, major);
       spawnBurst(
@@ -1318,6 +1324,41 @@ export default function App() {
               />
             </>
           )}
+          {resolvedTheme === 'minecraft' && (
+            <>
+              {/* Phone / portrait cave cross-section backdrop */}
+              <div
+                className="minecraft-pixel absolute inset-0 bg-cover bg-top bg-no-repeat lg:hidden"
+                style={{
+                  backgroundImage: `url(${MINECRAFT_BG_MOBILE})`,
+                  opacity: 0.88,
+                }}
+              />
+              {/* Desktop / wide cave cross-section backdrop */}
+              <div
+                className="minecraft-pixel absolute inset-0 hidden bg-cover bg-top bg-no-repeat lg:block"
+                style={{
+                  backgroundImage: `url(${MINECRAFT_BG_DESKTOP})`,
+                  opacity: 0.88,
+                }}
+              />
+              {/* Light cave scrim keeping artwork vivid while preserving card contrast */}
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 24%, rgba(10, 14, 11, 0.10) 0%, rgba(10, 14, 11, 0.24) 60%, rgba(10, 14, 11, 0.48) 100%)',
+                }}
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(10, 14, 11, 0.22) 0%, rgba(10, 14, 11, 0.16) 40%, rgba(10, 14, 11, 0.42) 100%)',
+                }}
+              />
+            </>
+          )}
           <div className="ambient-orb-1" />
           <div className="ambient-orb-2" />
         </div>
@@ -1373,11 +1414,17 @@ export default function App() {
         </AnimatePresence>
 
         {/* Top Bar (3-zone contract on desktop, clean compact bar on mobile) */}
-        <header className="diamond-glass-bar obsidian-glass-bar sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--glass)] backdrop-blur-md">
+        <header className="diamond-glass-bar obsidian-glass-bar minecraft-glass-bar sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--glass)] backdrop-blur-md">
           {resolvedTheme === 'obsidian' && (
             <div
               aria-hidden="true"
               className="obsidian-gold-rule pointer-events-none absolute right-0 bottom-0 left-0 h-[1px]"
+            />
+          )}
+          {resolvedTheme === 'minecraft' && (
+            <div
+              aria-hidden="true"
+              className="minecraft-grass-rule pointer-events-none absolute right-0 bottom-0 left-0 h-[2px]"
             />
           )}
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
@@ -1439,14 +1486,30 @@ export default function App() {
                   </svg>
                 </span>
               )}
+              {resolvedTheme === 'minecraft' && (
+                <span className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center">
+                  <img
+                    src={MINECRAFT_LOGO_IMG}
+                    alt=""
+                    aria-hidden="true"
+                    className="minecraft-pixel h-7 w-7 shrink-0 object-contain drop-shadow-[0_2px_6px_rgba(0,0,0,0.78)]"
+                  />
+                </span>
+              )}
               <span>Momentum</span>
               {METALLIC_EDITION_LABELS[resolvedTheme] ? (
-                <span className="font-display self-baseline text-xs font-bold tracking-wide text-[var(--accent)]">
+                <span
+                  className="font-display self-baseline text-xs font-bold tracking-wide"
+                  style={{
+                    color:
+                      resolvedTheme === 'minecraft' ? 'var(--accent-2)' : 'var(--accent)',
+                  }}
+                >
                   {METALLIC_EDITION_LABELS[resolvedTheme]}
                 </span>
               ) : (
                 <span className="font-mono-num self-baseline text-[11px] font-medium text-[var(--muted)] opacity-55">
-                  1.9.1
+                  1.10
                 </span>
               )}
             </motion.button>
@@ -1597,6 +1660,7 @@ export default function App() {
                 {view === 'today' && (
                   <TodayView
                     store={store}
+                    activeTheme={resolvedTheme}
                     today={today}
                     todayDateStr={currentKey}
                     nowHour={nowHour}
@@ -1853,12 +1917,18 @@ export default function App() {
         {/* Mobile Fixed Frosted Bottom 5-Tab Bar with Spring-Gliding Active Pill */}
         <nav
           aria-label="Mobile navigation"
-          className="diamond-glass-bar obsidian-glass-bar fixed right-0 bottom-0 left-0 z-40 border-t border-[var(--border)] bg-[var(--glass)] backdrop-blur-md lg:hidden"
+          className="diamond-glass-bar obsidian-glass-bar minecraft-glass-bar fixed right-0 bottom-0 left-0 z-40 border-t border-[var(--border)] bg-[var(--glass)] backdrop-blur-md lg:hidden"
         >
           {resolvedTheme === 'obsidian' && (
             <div
               aria-hidden="true"
               className="obsidian-gold-rule pointer-events-none absolute top-0 right-0 left-0 h-[1px]"
+            />
+          )}
+          {resolvedTheme === 'minecraft' && (
+            <div
+              aria-hidden="true"
+              className="minecraft-grass-rule pointer-events-none absolute top-0 right-0 left-0 h-[2px]"
             />
           )}
           <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">

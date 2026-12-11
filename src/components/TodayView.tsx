@@ -21,6 +21,7 @@ import type {
   DayXpBreakdown,
   MomentumStore,
   Pillar,
+  ThemeMode,
 } from '../lib/types';
 import {
   ACTION_CAPS,
@@ -46,8 +47,13 @@ import {
 } from '../lib/roadmapData';
 import { FocusTimers } from './FocusTimers';
 
+const MINECRAFT_PICKAXE_ICON = '/assets/aistudio/Diamond_Pickaxe_for_pushup_logo_e2acc641.webp';
+const MINECRAFT_SWORD_ICON = '/assets/aistudio/Diamond_Sword_for_focus_logo_key_30974a3b.webp';
+const MINECRAFT_APPLE_ICON = '/assets/aistudio/Golden_Apple_multi_vitamin_ad98e910.webp';
+
 interface TodayViewProps {
   store: MomentumStore;
+  activeTheme: ThemeMode;
   today: DayRecord;
   todayDateStr: string;
   nowHour: number;
@@ -102,6 +108,7 @@ function buildSmoothPath(pts: Array<{ x: number; y: number }>): string {
 
 export const TodayView: React.FC<TodayViewProps> = ({
   store,
+  activeTheme,
   today,
   todayDateStr,
   nowHour,
@@ -135,6 +142,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onOpenRoadmap,
   onToast,
 }) => {
+  const isMinecraft = activeTheme === 'minecraft';
   const [activeTab, setActiveTab] = useState<CheckinTab | null>(null);
   const [spendGraphOpen, setSpendGraphOpen] = useState(false);
   const [customCadInput, setCustomCadInput] = useState('');
@@ -761,9 +769,20 @@ export const TodayView: React.FC<TodayViewProps> = ({
             className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-[var(--accent-2)]">
-                <Dumbbell className="h-5 w-5" />
-              </span>
+              {isMinecraft ? (
+                <span className="minecraft-item-slot grid h-10 w-10 shrink-0 place-items-center rounded-lg">
+                  <img
+                    src={MINECRAFT_PICKAXE_ICON}
+                    alt=""
+                    aria-hidden="true"
+                    className="minecraft-pixel h-7 w-7 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]"
+                  />
+                </span>
+              ) : (
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-emerald-500/15 text-[var(--accent-2)]">
+                  <Dumbbell className="h-5 w-5" />
+                </span>
+              )}
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold text-[var(--text)]">
                   10 Push-ups
@@ -795,9 +814,20 @@ export const TodayView: React.FC<TodayViewProps> = ({
             className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)]"
           >
             <div className="flex items-center gap-3 min-w-0">
-              <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-[var(--purple)]">
-                <Brain className="h-5 w-5" />
-              </span>
+              {isMinecraft ? (
+                <span className="minecraft-item-slot grid h-10 w-10 shrink-0 place-items-center rounded-lg">
+                  <img
+                    src={MINECRAFT_SWORD_ICON}
+                    alt=""
+                    aria-hidden="true"
+                    className="minecraft-pixel h-7 w-7 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]"
+                  />
+                </span>
+              ) : (
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-violet-500/15 text-[var(--purple)]">
+                  <Brain className="h-5 w-5" />
+                </span>
+              )}
               <div className="min-w-0">
                 <div className="truncate text-sm font-bold text-[var(--text)]">
                   15m Deep Focus
@@ -830,19 +860,39 @@ export const TodayView: React.FC<TodayViewProps> = ({
               className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)] sm:col-span-2"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span
-                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
-                    today.multivitaminDone
-                      ? 'bg-[var(--accent-2)] text-[#05111f]'
-                      : 'bg-emerald-500/15 text-[var(--accent-2)]'
-                  }`}
-                >
-                  {today.multivitaminDone ? (
-                    <Check className="h-5 w-5" />
-                  ) : (
-                    <Pill className="h-5 w-5" />
-                  )}
-                </span>
+                {isMinecraft ? (
+                  <span
+                    className={`minecraft-item-slot relative grid h-10 w-10 shrink-0 place-items-center rounded-lg ${
+                      today.multivitaminDone ? 'ring-1 ring-[#80ff20]/70' : ''
+                    }`}
+                  >
+                    <img
+                      src={MINECRAFT_APPLE_ICON}
+                      alt=""
+                      aria-hidden="true"
+                      className="minecraft-pixel h-7 w-7 object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.65)]"
+                    />
+                    {today.multivitaminDone && (
+                      <span className="absolute -right-1 -bottom-1 grid h-4 w-4 place-items-center rounded-full bg-[#80ff20] text-[#0b1908] shadow">
+                        <Check className="h-2.5 w-2.5 stroke-[3]" />
+                      </span>
+                    )}
+                  </span>
+                ) : (
+                  <span
+                    className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
+                      today.multivitaminDone
+                        ? 'bg-[var(--accent-2)] text-[#05111f]'
+                        : 'bg-emerald-500/15 text-[var(--accent-2)]'
+                    }`}
+                  >
+                    {today.multivitaminDone ? (
+                      <Check className="h-5 w-5" />
+                    ) : (
+                      <Pill className="h-5 w-5" />
+                    )}
+                  </span>
+                )}
                 <div className="min-w-0">
                   <div className="truncate text-sm font-bold text-[var(--text)]">
                     Multivitamin

@@ -51,8 +51,9 @@ interface SettingsViewProps {
   onToast: (msg: string) => void;
 }
 
-const SIM_PRESETS = [1, 3, 8, 11, 14, 15, 21, 31, 33, 41, 45, 50];
+const SIM_PRESETS = [1, 3, 8, 11, 14, 15, 17, 21, 31, 33, 41, 45, 50];
 const SIMULATOR_PASSWORD = 'momentum2026';
+const MINECRAFT_GRASS_LOGO = '/assets/aistudio/Grass_Block_for_logo_ea80101a.webp';
 
 interface ThemeOptionMeta {
   id: ThemeMode;
@@ -60,7 +61,7 @@ interface ThemeOptionMeta {
   subtitle: string;
   swatch: string;
   borderGlow: string;
-  icon: 'moon' | 'sun' | 'metal' | 'diamond' | 'crown';
+  icon: 'moon' | 'sun' | 'metal' | 'minecraft' | 'diamond' | 'crown';
 }
 
 const THEME_OPTIONS: ThemeOptionMeta[] = [
@@ -87,6 +88,14 @@ const THEME_OPTIONS: ThemeOptionMeta[] = [
     swatch: 'linear-gradient(135deg, #4b2310 0%, #d97a3e 42%, #ffdfbe 68%, #9c4a1a 100%)',
     borderGlow: 'rgba(246, 178, 126, 0.65)',
     icon: 'metal',
+  },
+  {
+    id: 'minecraft',
+    label: 'Minecraft',
+    subtitle: 'Lvl 17',
+    swatch: 'linear-gradient(180deg, #5ea832 0%, #4b8a27 42%, #7a5230 48%, #4e351f 100%)',
+    borderGlow: 'rgba(128, 255, 32, 0.65)',
+    icon: 'minecraft',
   },
   {
     id: 'silver',
@@ -411,7 +420,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="flex items-baseline justify-between gap-2">
           <h2 className="text-base font-bold text-[var(--text)]">Appearance & Themes</h2>
           <span className="font-mono-num text-[11px] text-[var(--muted)]">
-            Lvl 11 · 21 · 31 · 41 · 50
+            Lvl 11 · 17 · 21 · 31 · 41 · 50
           </span>
         </div>
         <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
@@ -449,6 +458,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <Moon className="h-4 w-4 text-white drop-shadow" />
                   ) : opt.icon === 'sun' ? (
                     <Sun className="h-4 w-4 text-sky-900" />
+                  ) : opt.icon === 'minecraft' ? (
+                    <img
+                      src={MINECRAFT_GRASS_LOGO}
+                      alt=""
+                      aria-hidden="true"
+                      className="minecraft-pixel h-6 w-6 object-contain drop-shadow-[0_2px_3px_rgba(0,0,0,0.55)]"
+                    />
                   ) : opt.icon === 'diamond' ? (
                     selected ? (
                       <img

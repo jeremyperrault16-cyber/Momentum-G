@@ -142,6 +142,15 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     funStatKey: 'pizzaBurn',
   },
   {
+    level: 17,
+    xpRequired: xpForLevel(17),
+    type: 'New Feature',
+    title: 'Minecraft Edition Theme',
+    description:
+      'Unlocks the special fun Minecraft theme in Setup with cave backdrops, pixel item keys, oak signs, water XP ring, and glowing XP orbs.',
+    viewTarget: 'settings',
+  },
+  {
     level: 18,
     xpRequired: xpForLevel(18),
     type: 'New Feature',
