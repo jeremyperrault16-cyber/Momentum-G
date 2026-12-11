@@ -38,18 +38,24 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
   {
     level: 4,
     xpRequired: xpForLevel(4),
-    type: 'Fun Info Segment',
-    title: 'Fun Stat: Lifetime Push-Up Equivalents',
-    description: 'Translates total push-ups lifted into real-world objects like a Honda Civic.',
+    type: 'New Feature',
+    title: 'Multivitamin Key + Push-Up Fun Stat',
+    description:
+      'Unlocks the 1-tap Multivitamin quick key (+10 XP/day, Fitness) and translates total push-ups lifted into real-world objects like a Honda Civic.',
     pillar: 'fitness',
+    dailyXpBoost: 10,
+    viewTarget: 'today',
     funStatKey: 'pushupsWeight',
   },
   {
     level: 5,
     xpRequired: xpForLevel(5),
     type: 'New Feature',
-    title: 'Weekly Habit Heatmap',
-    description: '7-day consistency grid across Finance, Fitness, Mindfulness, and Focus.',
+    title: 'Garmin Weight Sync XP + Weekly Heatmap',
+    description:
+      'Automatically awards +15 XP/day (Fitness) when a new weight measurement syncs from Garmin Connect, plus unlocks the 7-day habit heatmap.',
+    pillar: 'fitness',
+    dailyXpBoost: 15,
     viewTarget: 'today',
   },
   {
@@ -291,7 +297,7 @@ export const ROADMAP_MILESTONES: RoadmapMilestone[] = [
     xpRequired: xpForLevel(45),
     type: 'New Feature',
     title: 'Under-Budget Day Bonus',
-    description: 'Claim +30 XP/day for staying within your daily CAD budget (unlocks 390 XP/day max).',
+    description: 'Claim +30 XP/day for staying within your daily CAD budget (unlocks 415 XP/day max).',
     pillar: 'finance',
     dailyXpBoost: 30,
     viewTarget: 'today',

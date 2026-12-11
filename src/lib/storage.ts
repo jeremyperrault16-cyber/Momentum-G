@@ -64,6 +64,8 @@ export function createEmptyDay(): DayRecord {
     calIn: 0,
     km: 0,
     cad: 0,
+    multivitaminDone: false,
+    garminWeightSynced: false,
     sideQuestDone: false,
     customActionDone: false,
     chainCompleted: false,
@@ -102,6 +104,12 @@ function normalizeDay(raw: Partial<DayRecord> | undefined): DayRecord {
     calIn: Number(raw.calIn || 0),
     km: Number(raw.km || 0),
     cad: Number(raw.cad || 0),
+    multivitaminDone: Boolean(raw.multivitaminDone),
+    garminWeightSynced: Boolean(raw.garminWeightSynced),
+    garminWeightKg:
+      typeof raw.garminWeightKg === 'number' && raw.garminWeightKg > 0
+        ? raw.garminWeightKg
+        : undefined,
     legacyXp: Number(raw.legacyXp || 0),
   };
 }
@@ -126,6 +134,7 @@ export function createDefaultStore(): MomentumStore {
     },
     garminKey: '',
     lastGarminSyncAt: 0,
+    lastGarminWeightId: '',
     theme: 'dark',
     customAction: {
       label: 'Read 10 Pages',
@@ -187,6 +196,8 @@ export function loadStore(): MomentumStore {
         raw.lastGarminSyncAt >= 0
           ? raw.lastGarminSyncAt
           : 0,
+      lastGarminWeightId:
+        typeof raw.lastGarminWeightId === 'string' ? raw.lastGarminWeightId : '',
       theme,
       customAction: {
         label:
@@ -256,6 +267,8 @@ export function buildDaySummary(d: DayRecord): string {
   if (d.nightDone) parts.push('Day wrapped');
   else if (d.morningDone) parts.push('Morning logged');
   if (d.pushups > 0) parts.push(`${d.pushups} push-ups`);
+  if (d.multivitaminDone) parts.push('Multivitamin ✓');
+  if (d.garminWeightSynced) parts.push('Weigh-in ✓');
   if (d.focusMin > 0) parts.push(`${d.focusMin}m focus`);
   if (d.bossBattleDone) parts.push('Boss Battle ✓');
   if (d.zeroSpendLocked && Number(d.cad || 0) === 0) parts.push('Zero-Spend ✓');

@@ -11,11 +11,13 @@ import type {
 export const MAX_LEVEL = 50;
 export const MAX_XP = 15000;
 export const STARTING_MAX_DAILY_XP = 230;
-export const FULL_MAX_DAILY_XP = 390;
+export const FULL_MAX_DAILY_XP = 415;
 
 export const ACTION_CAPS = {
   PUSHUP_SETS: 6, // 6 x 10 XP = 60 XP
   PUSHUP_XP: 10,
+  MULTIVITAMIN_XP: 10, // Lvl 4 (642 XP), Fitness, cap 1
+  GARMIN_WEIGHT_XP: 15, // Lvl 5 (864 XP), Fitness, cap 1
   FOCUS_BLOCKS: 4, // 4 x 10 XP = 40 XP
   FOCUS_XP: 10,
   BOSS_BATTLE_XP: 25, // Lvl 14, cap 1
@@ -83,9 +85,9 @@ export const PILLAR_META: Record<
   fitness: {
     label: 'Fitness',
     startingMax: 60,
-    fullMax: 100,
-    unlockLevel: 15,
-    unlockBonus: 40,
+    fullMax: 125,
+    unlockLevel: 4,
+    unlockBonus: 65,
     color: 'var(--accent-2)',
   },
   mindfulness: {
@@ -164,6 +166,8 @@ export function getLevelProgress(totalXp: number): LevelProgress {
 
 export function getMaxDailyXp(level: number): number {
   let max = STARTING_MAX_DAILY_XP;
+  if (level >= 4) max += ACTION_CAPS.MULTIVITAMIN_XP; // +10
+  if (level >= 5) max += ACTION_CAPS.GARMIN_WEIGHT_XP; // +15
   if (level >= 8) max += ACTION_CAPS.SIDE_QUEST_XP; // +15
   if (level >= 14) max += ACTION_CAPS.BOSS_BATTLE_XP; // +25
   if (level >= 15) max += ACTION_CAPS.CALORIE_MAX_XP; // +40
@@ -205,8 +209,12 @@ export function calcDayXPBreakdown(
       pillar: 'fitness',
       label: 'Fitness',
       earnedXp: 0,
-      activeMaxXp: 60 + (activeLevel >= 15 ? 40 : 0),
-      fullMaxXp: 100,
+      activeMaxXp:
+        60 +
+        (activeLevel >= 4 ? ACTION_CAPS.MULTIVITAMIN_XP : 0) +
+        (activeLevel >= 5 ? ACTION_CAPS.GARMIN_WEIGHT_XP : 0) +
+        (activeLevel >= 15 ? ACTION_CAPS.CALORIE_MAX_XP : 0),
+      fullMaxXp: 125,
       startingMaxXp: 60,
     },
     mindfulness: {
@@ -253,12 +261,22 @@ export function calcDayXPBreakdown(
     };
   }
 
-  // 1. 10 Push-ups (Lvl 1 | Fitness | 10 XP x cap 5 = 50 XP)
+  // 1. 10 Push-ups (Lvl 1 | Fitness | 10 XP x cap 6 = 60 XP)
   const pushupUses = Math.min(
     ACTION_CAPS.PUSHUP_SETS,
     Math.max(0, Math.floor(d.pushupSets ?? Math.floor((d.pushups || 0) / 10)))
   );
   const pushupXp = pushupUses * ACTION_CAPS.PUSHUP_XP;
+
+  // 1b. Multivitamin Key (Lvl 4 | Fitness | 10 XP x cap 1 = 10 XP)
+  const multivitaminUnlocked = activeLevel >= 4;
+  const multivitaminUses = multivitaminUnlocked && d.multivitaminDone ? 1 : 0;
+  const multivitaminXp = multivitaminUses * ACTION_CAPS.MULTIVITAMIN_XP;
+
+  // 1c. Garmin Weight Sync (Lvl 5 | Fitness | 15 XP x cap 1 = 15 XP)
+  const garminWeightUnlocked = activeLevel >= 5;
+  const garminWeightUses = garminWeightUnlocked && d.garminWeightSynced ? 1 : 0;
+  const garminWeightXp = garminWeightUses * ACTION_CAPS.GARMIN_WEIGHT_XP;
 
   // 2. 15m Deep Focus (Lvl 1 | Focus | 10 XP x cap 5 = 50 XP)
   const focusUses = Math.min(
@@ -327,6 +345,8 @@ export function calcDayXPBreakdown(
 
   const coreXp =
     pushupXp +
+    multivitaminXp +
+    garminWeightXp +
     focusXp +
     bossXp +
     sideQuestXp +
@@ -338,7 +358,7 @@ export function calcDayXPBreakdown(
     underBudgetXp;
   const bonusXp = legacyXp;
 
-  emptyPillars.fitness.earnedXp = pushupXp + calXp;
+  emptyPillars.fitness.earnedXp = pushupXp + multivitaminXp + garminWeightXp + calXp;
   emptyPillars.focus.earnedXp = focusXp + bossXp;
   emptyPillars.finance.earnedXp = zeroSpendXp + underBudgetXp;
   emptyPillars.mindfulness.earnedXp = checkinTotal + sideQuestXp + lootXp;
@@ -356,6 +376,30 @@ export function calcDayXPBreakdown(
       xpEarned: pushupXp,
       maxXp: ACTION_CAPS.PUSHUP_SETS * ACTION_CAPS.PUSHUP_XP,
       unitLabel: `${pushupUses}/${ACTION_CAPS.PUSHUP_SETS}`,
+    },
+    {
+      id: 'multivitamin',
+      label: 'Multivitamin',
+      pillar: 'fitness',
+      unlockLevel: 4,
+      unlocked: multivitaminUnlocked,
+      uses: multivitaminUses,
+      cap: 1,
+      xpEarned: multivitaminXp,
+      maxXp: ACTION_CAPS.MULTIVITAMIN_XP,
+      unitLabel: `${multivitaminUses}/1`,
+    },
+    {
+      id: 'garminWeight',
+      label: 'Garmin Weight Sync',
+      pillar: 'fitness',
+      unlockLevel: 5,
+      unlocked: garminWeightUnlocked,
+      uses: garminWeightUses,
+      cap: 1,
+      xpEarned: garminWeightXp,
+      maxXp: ACTION_CAPS.GARMIN_WEIGHT_XP,
+      unitLabel: `${garminWeightUses}/1`,
     },
     {
       id: 'focus15',

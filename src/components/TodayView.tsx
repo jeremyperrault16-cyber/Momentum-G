@@ -8,7 +8,9 @@ import {
   Gift,
   Link2,
   Lock,
+  Pill,
   Plus,
+  Scale,
   ShieldCheck,
   Sparkles,
   Wallet,
@@ -64,6 +66,7 @@ interface TodayViewProps {
   onToggleFocusSprints: () => void;
   onToggleEnergyFitness: () => void;
   onLogPushupSet: (e?: React.MouseEvent) => void;
+  onLogMultivitamin: (e?: React.MouseEvent) => void;
   onLogFocusBlock: (e?: React.MouseEvent) => void;
   onDefeatBossBattle: (e?: React.MouseEvent) => void;
   onUpdateBossTask: (name: string) => void;
@@ -114,6 +117,7 @@ export const TodayView: React.FC<TodayViewProps> = ({
   onToggleFocusSprints,
   onToggleEnergyFitness,
   onLogPushupSet,
+  onLogMultivitamin,
   onLogFocusBlock,
   onDefeatBossBattle,
   onUpdateBossTask,
@@ -207,6 +211,8 @@ export const TodayView: React.FC<TodayViewProps> = ({
   const spendPct = Math.round((Number(today.cad || 0) / cadLimit) * 100);
 
   const pushupAction = todayBreakdown.actions.find((a) => a.id === 'pushups');
+  const multivitaminAction = todayBreakdown.actions.find((a) => a.id === 'multivitamin');
+  const weightAction = todayBreakdown.actions.find((a) => a.id === 'garminWeight');
   const focusAction = todayBreakdown.actions.find((a) => a.id === 'focus15');
   const calAction = todayBreakdown.actions.find((a) => a.id === 'calories');
   const isWithinBudget = Number(today.cad || 0) <= cadLimit;
@@ -812,6 +818,50 @@ export const TodayView: React.FC<TodayViewProps> = ({
               {(focusAction?.uses ?? 0) >= ACTION_CAPS.FOCUS_BLOCKS ? 'Capped' : '+10 XP'}
             </span>
           </motion.button>
+
+          {/* Multivitamin Key (Lvl 4 | Fitness | 10 XP x 1 = 10 XP/day) */}
+          {activeLevel >= 4 && (
+            <motion.button
+              type="button"
+              whileHover={{ y: -1.5 }}
+              whileTap={{ scale: 0.96 }}
+              transition={{ type: 'spring', stiffness: 520, damping: 24 }}
+              onClick={(e) => onLogMultivitamin(e)}
+              className="momentum-surface flex min-h-[58px] items-center justify-between gap-3 rounded-2xl px-4 py-3 text-left transition-colors hover:bg-[var(--surface-hover)] sm:col-span-2"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span
+                  className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl transition-colors ${
+                    today.multivitaminDone
+                      ? 'bg-[var(--accent-2)] text-[#05111f]'
+                      : 'bg-emerald-500/15 text-[var(--accent-2)]'
+                  }`}
+                >
+                  {today.multivitaminDone ? (
+                    <Check className="h-5 w-5" />
+                  ) : (
+                    <Pill className="h-5 w-5" />
+                  )}
+                </span>
+                <div className="min-w-0">
+                  <div className="truncate text-sm font-bold text-[var(--text)]">
+                    Multivitamin
+                  </div>
+                  <div className="font-mono-num text-xs text-[var(--muted)]">
+                    Fitness · Lvl 4 · {multivitaminAction?.uses ?? 0}/1 ·{' '}
+                    {multivitaminAction?.xpEarned ?? 0}/{ACTION_CAPS.MULTIVITAMIN_XP} XP
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`font-mono-num shrink-0 text-xs font-bold ${
+                  today.multivitaminDone ? 'text-[var(--muted)]' : 'text-[var(--accent-2)]'
+                }`}
+              >
+                {today.multivitaminDone ? 'Done ✓' : `+${ACTION_CAPS.MULTIVITAMIN_XP} XP`}
+              </span>
+            </motion.button>
+          )}
         </div>
 
         {/* Level 8: Mystery Daily Side-Quest directly under Quick XP Actions when unlocked */}
@@ -1250,6 +1300,47 @@ export const TodayView: React.FC<TodayViewProps> = ({
                   />
                 </div>
               </button>
+
+              {activeLevel >= 5 && (
+                <div className="momentum-surface flex items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
+                  <div className="flex min-w-0 items-center gap-2.5">
+                    <span
+                      className={`grid h-8 w-8 shrink-0 place-items-center rounded-xl ${
+                        today.garminWeightSynced
+                          ? 'bg-[var(--accent-2)] text-[#05111f]'
+                          : 'bg-emerald-500/15 text-[var(--accent-2)]'
+                      }`}
+                    >
+                      {today.garminWeightSynced ? (
+                        <Check className="h-4 w-4" />
+                      ) : (
+                        <Scale className="h-4 w-4" />
+                      )}
+                    </span>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-[var(--text)]">
+                        Garmin Weight Sync
+                      </div>
+                      <div className="font-mono-num truncate text-[11px] text-[var(--muted)]">
+                        {today.garminWeightSynced
+                          ? `Fitness · Lvl 5 · ${
+                              today.garminWeightKg
+                                ? `${today.garminWeightKg.toFixed(1)} kg · `
+                                : ''
+                            }1/1 synced`
+                          : 'Fitness · Lvl 5 · Auto +15 XP on new Garmin weigh-in'}
+                      </div>
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono-num shrink-0 text-xs font-bold ${
+                      today.garminWeightSynced ? 'text-[var(--accent-2)]' : 'text-[var(--muted)]'
+                    }`}
+                  >
+                    {weightAction?.xpEarned ?? 0}/{ACTION_CAPS.GARMIN_WEIGHT_XP} XP
+                  </span>
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2">
                 <button

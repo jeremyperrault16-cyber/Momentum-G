@@ -213,42 +213,42 @@
 
 [data-theme="obsidian"] {
   --bg: #040406;
-  --bg-soft: #0a0a0e;
-  --surface: rgba(255, 255, 255, 0.038);
-  --surface-hover: rgba(229, 184, 75, 0.08);
-  --surface-strong: rgba(229, 184, 75, 0.13);
+  --bg-soft: rgba(11, 10, 14, 0.84);
+  --surface: rgba(14, 13, 18, 0.68);
+  --surface-hover: rgba(229, 184, 75, 0.11);
+  --surface-strong: rgba(229, 184, 75, 0.16);
   --surface-grad: linear-gradient(
-    140deg,
-    rgba(255, 255, 255, 0.075) 0%,
-    rgba(10, 10, 14, 0.02) 52%,
-    rgba(229, 184, 75, 0.065) 100%
+    142deg,
+    rgba(24, 21, 26, 0.78) 0%,
+    rgba(9, 9, 12, 0.80) 56%,
+    rgba(30, 23, 12, 0.74) 100%
   );
   --card-grad: linear-gradient(
     145deg,
-    rgba(18, 18, 24, 0.98) 0%,
-    rgba(8, 8, 11, 0.99) 60%,
-    rgba(16, 15, 19, 0.98) 100%
+    rgba(20, 18, 23, 0.90) 0%,
+    rgba(8, 8, 11, 0.94) 58%,
+    rgba(22, 17, 10, 0.90) 100%
   );
-  --specular-inset: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 -1px 0 rgba(0, 0, 0, 0.65);
+  --specular-inset: inset 0 1px 0 rgba(254, 240, 176, 0.18), inset 0 -1px 0 rgba(0, 0, 0, 0.72);
   --body-sheen: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.04) 0%,
+    rgba(229, 184, 75, 0.05) 0%,
     transparent 45%,
-    rgba(229, 184, 75, 0.04) 100%
+    rgba(212, 166, 58, 0.06) 100%
   );
-  --glass: rgba(6, 6, 9, 0.90);
-  --text: #f7f5ef;
-  --muted: #938e83;
-  --border: rgba(229, 184, 75, 0.22);
-  --border-soft: rgba(255, 255, 255, 0.09);
-  --track: rgba(255, 255, 255, 0.09);
+  --glass: rgba(7, 7, 10, 0.82);
+  --text: #faf7f0;
+  --muted: #b1a896;
+  --border: rgba(229, 184, 75, 0.34);
+  --border-soft: rgba(229, 184, 75, 0.20);
+  --track: rgba(255, 244, 214, 0.11);
   --accent: #f3d27a;
-  --accent-2: #d4a63a;
-  --warm: #f59e0b;
+  --accent-2: #d8aa3e;
+  --warm: #f5b942;
   --rose: #fb7185;
   --purple: #c4b5fd;
-  --ring-glow: rgba(229, 184, 75, 0.26);
-  --shadow: 0 18px 46px rgba(0, 0, 0, 0.72);
+  --ring-glow: rgba(229, 184, 75, 0.34);
+  --shadow: 0 18px 46px rgba(0, 0, 0, 0.78);
 }
 
 * {
@@ -319,6 +319,261 @@ h1, h2, h3, .font-display {
   box-shadow:
     inset 0 1px 0 rgba(255, 255, 255, 0.95),
     0 8px 28px -12px rgba(14, 116, 144, 0.22);
+}
+
+/* Diamond Theme: Crisp 60fps GPU-composited sparkle & specular shine utilities */
+@keyframes diamondTwinkle {
+  0%, 100% {
+    opacity: 0.22;
+    transform: scale(0.62) rotate(0deg);
+  }
+  45% {
+    opacity: 1;
+    transform: scale(1.12) rotate(18deg);
+  }
+  58% {
+    opacity: 0.85;
+    transform: scale(0.95) rotate(24deg);
+  }
+}
+
+@keyframes diamondSheenSweep {
+  0% {
+    transform: translate3d(-140%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.92;
+  }
+  32% {
+    transform: translate3d(240%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes diamondPulseSweep {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  28% {
+    opacity: 1;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes diamondTipGlow {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(0.9) rotate(0deg);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.18) rotate(22deg);
+  }
+}
+
+.diamond-twinkle {
+  animation: diamondTwinkle var(--twinkle-dur, 3.2s) ease-in-out var(--twinkle-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.diamond-tip-star {
+  animation: diamondTipGlow 2.4s ease-in-out infinite;
+  transform-box: fill-box;
+  transform-origin: center;
+  will-change: transform, opacity;
+}
+
+.diamond-kpi-key {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(125, 211, 252, 0.78);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.98),
+    inset 0 -1px 0 rgba(14, 165, 233, 0.28),
+    0 8px 20px -10px rgba(14, 116, 144, 0.34);
+  background-color: #f8fbff;
+}
+
+.diamond-kpi-key::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 26%,
+    rgba(255, 255, 255, 0.92) 48%,
+    rgba(186, 230, 253, 0.48) 54%,
+    transparent 70%
+  );
+  width: 65%;
+  animation: diamondSheenSweep 6.2s cubic-bezier(0.22, 1, 0.36, 1) var(--sheen-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.diamond-pulse-sheen {
+  background: linear-gradient(
+    112deg,
+    transparent 20%,
+    rgba(255, 255, 255, 0.98) 48%,
+    rgba(125, 211, 252, 0.75) 56%,
+    transparent 78%
+  );
+  animation: diamondPulseSweep 0.65s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Obsidian Theme: smoked volcanic glass, fine antique-gold borders & sheen */
+[data-theme="obsidian"] .momentum-surface,
+[data-theme="obsidian"] .momentum-card {
+  backdrop-filter: blur(14px) saturate(120%);
+  -webkit-backdrop-filter: blur(14px) saturate(120%);
+}
+
+[data-theme="obsidian"] .obsidian-glass-bar {
+  background: linear-gradient(
+    90deg,
+    rgba(7, 7, 10, 0.88) 0%,
+    rgba(15, 13, 14, 0.84) 50%,
+    rgba(7, 7, 10, 0.88) 100%
+  );
+  backdrop-filter: blur(18px) saturate(135%);
+  -webkit-backdrop-filter: blur(18px) saturate(135%);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 176, 0.16),
+    0 12px 32px -12px rgba(0, 0, 0, 0.85);
+}
+
+[data-theme="obsidian"] .obsidian-gold-rule {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(212, 166, 58, 0.22) 18%,
+    rgba(254, 240, 176, 0.78) 50%,
+    rgba(212, 166, 58, 0.22) 82%,
+    transparent 100%
+  );
+}
+
+.obsidian-logo-crystal {
+  clip-path: polygon(
+    55% 8.5%,
+    49% 10.5%,
+    42.5% 15%,
+    36.5% 22.5%,
+    29% 29%,
+    23.5% 34%,
+    19.5% 41%,
+    17.5% 53%,
+    19.5% 65%,
+    23% 73%,
+    27.5% 81%,
+    34% 88%,
+    39.5% 90%,
+    52% 90%,
+    64% 88.5%,
+    72.5% 83.5%,
+    77.5% 76.5%,
+    81.5% 69.5%,
+    83.2% 61.5%,
+    81% 53.5%,
+    77.5% 44.5%,
+    74% 34.5%,
+    69.5% 26.5%,
+    64% 18.5%,
+    58% 10%
+  );
+}
+
+@keyframes obsidianSheenSweep {
+  0% {
+    transform: translate3d(-150%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  12% {
+    opacity: 0.72;
+  }
+  30% {
+    transform: translate3d(250%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  100% {
+    transform: translate3d(250%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+@keyframes obsidianPulseSweep {
+  0% {
+    transform: translate3d(-130%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+  30% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translate3d(240%, 0, 0) skewX(-24deg);
+    opacity: 0;
+  }
+}
+
+.obsidian-kpi-key {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid rgba(229, 184, 75, 0.62);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 243, 199, 0.34),
+    inset 0 -1px 0 rgba(161, 108, 22, 0.32),
+    0 10px 24px -10px rgba(0, 0, 0, 0.85),
+    0 0 14px -6px rgba(229, 184, 75, 0.24);
+  background-color: #070709;
+}
+
+.obsidian-kpi-key::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: linear-gradient(
+    112deg,
+    transparent 26%,
+    rgba(254, 240, 176, 0.30) 48%,
+    rgba(212, 166, 58, 0.16) 55%,
+    transparent 72%
+  );
+  width: 65%;
+  animation: obsidianSheenSweep 7.2s cubic-bezier(0.22, 1, 0.36, 1) var(--sheen-delay, 0s) infinite;
+  will-change: transform, opacity;
+}
+
+.obsidian-pulse-sheen {
+  background: linear-gradient(
+    112deg,
+    transparent 20%,
+    rgba(254, 243, 199, 0.72) 48%,
+    rgba(229, 184, 75, 0.48) 56%,
+    transparent 78%
+  );
+  animation: obsidianPulseSweep 0.68s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  will-change: transform, opacity;
+}
+
+.obsidian-gold-card {
+  position: relative;
+  border-color: rgba(229, 184, 75, 0.32);
+  box-shadow:
+    inset 0 1px 0 rgba(254, 240, 176, 0.18),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.7),
+    0 12px 28px -14px rgba(0, 0, 0, 0.82);
 }
 
 .momentum-input {
@@ -461,11 +716,11 @@ h1, h2, h3, .font-display {
 }
 
 [data-theme="obsidian"] .ambient-orb-1 {
-  background: radial-gradient(circle, rgba(229, 184, 75, 0.16), transparent 72%);
+  background: radial-gradient(circle, rgba(229, 184, 75, 0.22), transparent 70%);
 }
 
 [data-theme="obsidian"] .ambient-orb-2 {
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.08), transparent 72%);
+  background: radial-gradient(circle, rgba(254, 240, 176, 0.12), transparent 72%);
 }
 
 @media (prefers-reduced-motion: reduce) {

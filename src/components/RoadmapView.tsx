@@ -57,6 +57,8 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
   const customPillar = store.customAction.pillar;
 
   const dailyXpBoosts = [
+    { level: 4, label: 'Multivitamin Key (Fitness)', boost: 10 },
+    { level: 5, label: 'Garmin Weight Sync (Fitness)', boost: 15 },
     { level: 8, label: 'Mystery Daily Side-Quest', boost: 15 },
     { level: 14, label: 'Boss Battle Focus Sprint', boost: 25 },
     { level: 15, label: 'Active Calories XP (0.04/kcal)', boost: 40 },
@@ -114,7 +116,18 @@ export const RoadmapView: React.FC<RoadmapViewProps> = ({
               let currentCap = meta.startingMax;
               const upcoming: string[] = [];
 
-              if (p === 'mindfulness') {
+              if (p === 'fitness') {
+                if (activeLevel >= 4) currentCap += 10;
+                else upcoming.push('+10 L4');
+                if (activeLevel >= 5) currentCap += 15;
+                else upcoming.push('+15 L5');
+                if (activeLevel >= 15) currentCap += 40;
+                else upcoming.push('+40 L15');
+                if (hasCustomKey) {
+                  if (activeLevel >= 22) currentCap += 25;
+                  else upcoming.push('+25 L22');
+                }
+              } else if (p === 'mindfulness') {
                 if (activeLevel >= 8) currentCap += 15;
                 else upcoming.push('+15 L8');
                 if (hasCustomKey) {

@@ -71,6 +71,9 @@ export interface DayRecord {
   cad: number;
 
   // Unlocked Feature Interactions
+  multivitaminDone: boolean; // Lvl 4 (Fitness, +10 XP/day, cap 1)
+  garminWeightSynced: boolean; // Lvl 5 (Fitness, +15 XP/day, cap 1)
+  garminWeightKg?: number; // Weight recorded when Garmin weigh-in synced today
   sideQuestDone: boolean; // Lvl 8 (+15 XP)
   customActionDone: boolean; // Lvl 22 (fixed +25 XP/day toward chosen pillar)
   chainCompleted: boolean; // Lvl 28 (Push-ups + Focus + Check-in chain)
@@ -115,6 +118,7 @@ export interface MomentumStore {
   times: ReminderTimes;
   garminKey: string;
   lastGarminSyncAt: number;
+  lastGarminWeightId: string;
   theme: ThemeMode;
   customAction: CustomActionConfig;
   simulatorLevel: number | null;
@@ -127,6 +131,8 @@ export interface MomentumStore {
 export interface ActionProgress {
   id:
     | 'pushups'
+    | 'multivitamin'
+    | 'garminWeight'
     | 'focus15'
     | 'bossBattle'
     | 'sideQuest'

@@ -74,6 +74,9 @@ import {
 } from './components/Modals';
 import diamondGemImg from './assets/images/diamond_gem_icon_1796783672447.jpg';
 
+const OBSIDIAN_LOGO_IMG = '/assets/aistudio/Obsidian_Logo_907b3827.png';
+const OBSIDIAN_BG_IMG = '/assets/aistudio/Background_Obsidian_213e5fd8.jpg';
+
 const NAV_ITEMS: Array<{ id: AppView; label: string; icon: React.FC<{ className?: string }> }> = [
   { id: 'today', label: 'Today', icon: Sparkles },
   { id: 'roadmap', label: 'Roadmap', icon: Compass },
@@ -532,10 +535,22 @@ export default function App() {
         return;
       }
 
+      const isDiamondTheme = storeRef.current.theme === 'diamond';
+      const isObsidianTheme = storeRef.current.theme === 'obsidian';
+      const isLuxeTheme = isDiamondTheme || isObsidianTheme;
       spawnPop(popLabel, tone, e, major);
       spawnRipple(tone, e, major);
-      spawnBurst(major ? 24 : 14, e, tone, major);
-      spawnOrbs(major ? 5 : 3, tone, e);
+      spawnBurst(
+        isLuxeTheme ? (major ? 28 : 18) : major ? 24 : 14,
+        e,
+        tone,
+        major
+      );
+      spawnOrbs(
+        isLuxeTheme ? (major ? 6 : 4) : major ? 5 : 3,
+        tone,
+        e
+      );
 
       window.setTimeout(() => {
         setPulseTick((t) => t + 1);
@@ -764,6 +779,31 @@ export default function App() {
     }
   };
 
+  const handleLogMultivitamin = (e?: React.MouseEvent) => {
+    if (effectiveLevel < 4) {
+      showToast('Multivitamin Key unlocks at Level 4');
+      return;
+    }
+    if (today.multivitaminDone) {
+      triggerHaptic(8);
+      showToast('Multivitamin already logged today (1/1 cap)');
+      return;
+    }
+    updateToday(
+      (d) => {
+        d.multivitaminDone = true;
+      },
+      `Multivitamin logged · +${ACTION_CAPS.MULTIVITAMIN_XP} XP`,
+      false
+    );
+    triggerXpReward({
+      xp: ACTION_CAPS.MULTIVITAMIN_XP,
+      pillar: 'fitness',
+      tone: 'emerald',
+      e,
+    });
+  };
+
   const handleLogFocusBlock = (e?: React.MouseEvent) => {
     const blocks = today.focusBlocks || 0;
     const capped = blocks >= ACTION_CAPS.FOCUS_BLOCKS;
@@ -966,6 +1006,22 @@ export default function App() {
             data.calIn != null && Number(data.calIn) > 0 ? Number(data.calIn) : null;
           const nextKm = data.km != null && Number(data.km) > 0 ? Number(data.km) : null;
           const nextKg = data.kg != null && Number(data.kg) > 0 ? Number(data.kg) : null;
+          const weightDate: string | null =
+            typeof data.weightDate === 'string' && data.weightDate
+              ? data.weightDate.slice(0, 10)
+              : typeof data.debug?.latestWeightDate === 'string' && data.debug.latestWeightDate
+              ? data.debug.latestWeightDate.slice(0, 10)
+              : null;
+          const weightSource = String(
+            data.weightSource ?? data.debug?.weightSource ?? ''
+          );
+          const rawWeightSampleId =
+            data.weightSampleId ?? data.debug?.latestWeightSampleId ?? null;
+          const weightSampleId = rawWeightSampleId
+            ? String(rawWeightSampleId)
+            : weightDate && nextKg !== null
+            ? `${weightDate}:${nextKg.toFixed(1)}`
+            : '';
           const recentRunKm: Record<string, number> =
             data.recentRunKm && typeof data.recentRunKm === 'object' ? data.recentRunKm : {};
 
@@ -989,7 +1045,38 @@ export default function App() {
                   )
                 )
               : prevCalXp;
-          const gainedXp = Math.max(0, nextCalXp - prevCalXp);
+          const calXpGained = Math.max(0, nextCalXp - prevCalXp);
+
+          // Level 5 Garmin Weight Sync XP (+15 XP/day, strict 1/day cap, real weigh-ins only)
+          const isRealWeighIn =
+            nextKg !== null &&
+            weightSource !== 'userprofile.settings' &&
+            weightSource !== 'totalAverage' &&
+            weightSource !== 'none';
+          const prevWeightId = storeRef.current.lastGarminWeightId || '';
+          const isUnseenSample = Boolean(weightSampleId) && weightSampleId !== prevWeightId;
+          const yesterdayKey = dateOffset(-1);
+          const tomorrowKey = dateOffset(1);
+          const isTodayWeighIn = weightDate === keyToday;
+          const isAdjacentNewWeighIn =
+            (weightDate === yesterdayKey || weightDate === tomorrowKey) &&
+            Boolean(prevWeightId) &&
+            isUnseenSample;
+          const isNewWeighInToday =
+            isRealWeighIn &&
+            (isTodayWeighIn || isAdjacentNewWeighIn) &&
+            (!prevWeightId || isUnseenSample);
+          const shouldAwardWeightXp =
+            effectiveLevel >= 5 &&
+            !prevDay?.garminWeightSynced &&
+            isNewWeighInToday;
+          const weightXpGained = shouldAwardWeightXp ? ACTION_CAPS.GARMIN_WEIGHT_XP : 0;
+          const shouldPersistWeightBaseline =
+            isRealWeighIn &&
+            Boolean(weightSampleId) &&
+            (shouldAwardWeightXp || !isTodayWeighIn);
+
+          const gainedXp = calXpGained + weightXpGained;
 
           const got: string[] = [];
           if (nextCalBurn !== null) got.push(`${nextCalBurn.toLocaleString()} active kcal`);
@@ -1005,6 +1092,7 @@ export default function App() {
             nextCalIn !== null ||
             nextKm !== null ||
             nextKg !== null ||
+            shouldAwardWeightXp ||
             Object.keys(recentRunKm).length > 0;
 
           if (hasAnySyncUpdates && !silent) {
@@ -1020,6 +1108,10 @@ export default function App() {
             if (nextCalTotalBurn !== null) curToday.calTotalBurn = nextCalTotalBurn;
             if (nextCalIn !== null) curToday.calIn = nextCalIn;
             if (nextKm !== null) curToday.km = nextKm;
+            if (shouldAwardWeightXp && nextKg !== null) {
+              curToday.garminWeightSynced = true;
+              curToday.garminWeightKg = nextKg;
+            }
             curToday.summary = buildDaySummary(curToday);
             nextDays[keyToday] = curToday;
 
@@ -1037,12 +1129,22 @@ export default function App() {
             return {
               ...prev,
               lastGarminSyncAt: syncedAtMs,
+              lastGarminWeightId: shouldPersistWeightBaseline
+                ? weightSampleId
+                : prev.lastGarminWeightId,
               days: nextDays,
               goals: nextKg !== null ? { ...prev.goals, kg: nextKg } : prev.goals,
             };
           });
 
-          const xpNote = gainedXp > 0 ? ` · +${gainedXp} XP` : '';
+          const xpNote =
+            weightXpGained > 0 && calXpGained > 0
+              ? ` · +${gainedXp} XP (incl. +${weightXpGained} Weight)`
+              : weightXpGained > 0
+              ? ` · +${weightXpGained} XP Weight`
+              : gainedXp > 0
+              ? ` · +${gainedXp} XP`
+              : '';
           const prefix = silent ? 'Auto-synced' : 'Garmin synced';
           const summary = got.length
             ? `${prefix} (${syncedTime}): ${got.join(' · ')}${xpNote}`
@@ -1053,11 +1155,19 @@ export default function App() {
           if (gainedXp > 0) {
             triggerXpReward({
               xp: gainedXp,
-              label: `+${gainedXp} XP Garmin`,
+              label:
+                weightXpGained > 0 && calXpGained === 0
+                  ? `+${weightXpGained} XP Weight`
+                  : `+${gainedXp} XP Garmin`,
               pillar: 'fitness',
               tone: 'emerald',
             });
-            showToast(`Garmin synced · +${gainedXp} XP`, hasAnySyncUpdates && !silent);
+            showToast(
+              weightXpGained > 0 && calXpGained === 0
+                ? `Garmin weight synced · +${weightXpGained} XP`
+                : `Garmin synced · +${gainedXp} XP`,
+              hasAnySyncUpdates && !silent
+            );
           } else if (!silent) {
             showToast(
               got.length ? `Garmin synced: ${got.join(' · ')}` : summary,
@@ -1183,11 +1293,42 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <div className="relative min-h-screen pb-24 lg:pb-12">
         <div className="ambient-backdrop" aria-hidden="true">
+          {resolvedTheme === 'obsidian' && (
+            <>
+              <div
+                className="absolute inset-0 bg-cover bg-center bg-no-repeat"
+                style={{
+                  backgroundImage: `url(${OBSIDIAN_BG_IMG})`,
+                  opacity: 0.52,
+                }}
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'radial-gradient(ellipse at 50% 18%, rgba(229, 184, 75, 0.08) 0%, rgba(4, 4, 6, 0.56) 52%, rgba(3, 3, 5, 0.88) 100%)',
+                }}
+              />
+              <div
+                className="absolute inset-0"
+                style={{
+                  background:
+                    'linear-gradient(180deg, rgba(4, 4, 6, 0.45) 0%, rgba(4, 4, 6, 0.25) 36%, rgba(4, 4, 6, 0.72) 100%)',
+                }}
+              />
+            </>
+          )}
           <div className="ambient-orb-1" />
           <div className="ambient-orb-2" />
         </div>
 
-        <FxOverlay pops={pops} bursts={bursts} ripples={ripples} orbs={orbs} />
+        <FxOverlay
+          pops={pops}
+          bursts={bursts}
+          ripples={ripples}
+          orbs={orbs}
+          activeTheme={resolvedTheme}
+        />
 
         {/* Animated Toast Notification with Inline Undo */}
         <AnimatePresence>
@@ -1232,7 +1373,13 @@ export default function App() {
         </AnimatePresence>
 
         {/* Top Bar (3-zone contract on desktop, clean compact bar on mobile) */}
-        <header className="diamond-glass-bar sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--glass)] backdrop-blur-md">
+        <header className="diamond-glass-bar obsidian-glass-bar sticky top-0 z-30 border-b border-[var(--border)] bg-[var(--glass)] backdrop-blur-md">
+          {resolvedTheme === 'obsidian' && (
+            <div
+              aria-hidden="true"
+              className="obsidian-gold-rule pointer-events-none absolute right-0 bottom-0 left-0 h-[1px]"
+            />
+          )}
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-6 px-4 sm:px-6">
             <motion.button
               type="button"
@@ -1241,12 +1388,56 @@ export default function App() {
               className="font-display inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap text-xl font-extrabold tracking-tight text-[var(--text)]"
             >
               {resolvedTheme === 'diamond' && (
-                <img
-                  src={diamondGemImg}
-                  alt=""
-                  aria-hidden="true"
-                  className="h-6 w-6 shrink-0 object-contain mix-blend-multiply drop-shadow-[0_1px_6px_rgba(14,165,233,0.45)]"
-                />
+                <span className="relative inline-flex shrink-0 items-center justify-center">
+                  <img
+                    src={diamondGemImg}
+                    alt=""
+                    aria-hidden="true"
+                    className="h-6 w-6 shrink-0 object-contain mix-blend-multiply drop-shadow-[0_1px_6px_rgba(14,165,233,0.45)]"
+                  />
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                    className="diamond-twinkle pointer-events-none absolute -top-1 -right-1 h-2.5 w-2.5"
+                    style={{ '--twinkle-delay': '0.5s', '--twinkle-dur': '2.8s' } as React.CSSProperties}
+                  >
+                    <path
+                      d="M12 0.8L14.4 9.6L23.2 12L14.4 14.4L12 23.2L9.6 14.4L0.8 12L9.6 9.6L12 0.8Z"
+                      fill="#38bdf8"
+                    />
+                    <circle cx="12" cy="12" r="2.2" fill="#ffffff" />
+                  </svg>
+                </span>
+              )}
+              {resolvedTheme === 'obsidian' && (
+                <span
+                  className="relative inline-flex h-7 w-7 shrink-0 items-center justify-center"
+                  style={{
+                    filter:
+                      'drop-shadow(0 0 5px rgba(243, 210, 122, 0.55)) drop-shadow(0 1px 3px rgba(0, 0, 0, 0.85))',
+                  }}
+                >
+                  <img
+                    src={OBSIDIAN_LOGO_IMG}
+                    alt=""
+                    aria-hidden="true"
+                    className="obsidian-logo-crystal h-7 w-7 shrink-0 object-contain"
+                  />
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                    className="diamond-twinkle pointer-events-none absolute -top-0.5 right-0 h-2.5 w-2.5"
+                    style={{ '--twinkle-delay': '0.4s', '--twinkle-dur': '3.0s' } as React.CSSProperties}
+                  >
+                    <path
+                      d="M12 0.8L14.4 9.6L23.2 12L14.4 14.4L12 23.2L9.6 14.4L0.8 12L9.6 9.6L12 0.8Z"
+                      fill="#fef08a"
+                    />
+                    <circle cx="12" cy="12" r="2.2" fill="#ffffff" />
+                  </svg>
+                </span>
               )}
               <span>Momentum</span>
               {METALLIC_EDITION_LABELS[resolvedTheme] ? (
@@ -1255,7 +1446,7 @@ export default function App() {
                 </span>
               ) : (
                 <span className="font-mono-num self-baseline text-[11px] font-medium text-[var(--muted)] opacity-55">
-                  1.8.1
+                  1.9.1
                 </span>
               )}
             </motion.button>
@@ -1428,6 +1619,7 @@ export default function App() {
                       setStore((p) => ({ ...p, energyFitnessOpen: !p.energyFitnessOpen }))
                     }
                     onLogPushupSet={handleLogPushupSet}
+                    onLogMultivitamin={handleLogMultivitamin}
                     onLogFocusBlock={handleLogFocusBlock}
                     onDefeatBossBattle={handleDefeatBossBattle}
                     onUpdateBossTask={(name) =>
@@ -1661,8 +1853,14 @@ export default function App() {
         {/* Mobile Fixed Frosted Bottom 5-Tab Bar with Spring-Gliding Active Pill */}
         <nav
           aria-label="Mobile navigation"
-          className="diamond-glass-bar fixed right-0 bottom-0 left-0 z-40 border-t border-[var(--border)] bg-[var(--glass)] backdrop-blur-md lg:hidden"
+          className="diamond-glass-bar obsidian-glass-bar fixed right-0 bottom-0 left-0 z-40 border-t border-[var(--border)] bg-[var(--glass)] backdrop-blur-md lg:hidden"
         >
+          {resolvedTheme === 'obsidian' && (
+            <div
+              aria-hidden="true"
+              className="obsidian-gold-rule pointer-events-none absolute top-0 right-0 left-0 h-[1px]"
+            />
+          )}
           <div className="mx-auto grid h-16 max-w-lg grid-cols-5 items-center px-1.5">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -1801,6 +1999,7 @@ export default function App() {
               ...p,
               days: {},
               simulatorLevel: null,
+              lastGarminWeightId: '',
               sideQuestDeck: { queue: [], assignments: {}, cycle: 0 },
             }));
             setUndoStack([]);

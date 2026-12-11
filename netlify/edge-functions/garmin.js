@@ -353,7 +353,7 @@ function formatDateLabel(tsMs, fallbackDate) {
  */
 function extractLatestWeight(weightData) {
   if (!weightData || typeof weightData !== "object") {
-    return { kg: null, date: null, count: 0, source: "none" };
+    return { kg: null, date: null, sampleId: null, count: 0, source: "none" };
   }
 
   const entries = [];
@@ -430,9 +430,18 @@ function extractLatestWeight(weightData) {
       return b.samplePk - a.samplePk;
     });
     const newest = entries[0];
+    const sampleId =
+      newest.samplePk > 0
+        ? String(newest.samplePk)
+        : newest.ts > 0
+        ? String(newest.ts)
+        : newest.date
+        ? `${newest.date}:${newest.kg}`
+        : null;
     return {
       kg: newest.kg,
       date: newest.date,
+      sampleId,
       count: entries.length,
       source: newest.source
     };
@@ -441,10 +450,10 @@ function extractLatestWeight(weightData) {
   // Last resort inside weight payload: totalAverage or root weight
   const avgKg = normalizeWeightToKg(weightData.totalAverage?.weight ?? weightData.weight, weightData.unitKey);
   if (avgKg !== null) {
-    return { kg: avgKg, date: null, count: 1, source: "totalAverage" };
+    return { kg: avgKg, date: null, sampleId: null, count: 1, source: "totalAverage" };
   }
 
-  return { kg: null, date: null, count: 0, source: "none" };
+  return { kg: null, date: null, sampleId: null, count: 0, source: "none" };
 }
 
 function extractRunningKmByDate(activitiesRaw) {
@@ -622,7 +631,7 @@ export default async (req) => {
     // Body weight (kg): chronologically newest entry across 90d weigh-ins -> profile fallback
     let weightResult = weightRangeRes.ok
       ? extractLatestWeight(weightRangeRes.data)
-      : { kg: null, date: null, count: 0, source: "none" };
+      : { kg: null, date: null, sampleId: null, count: 0, source: "none" };
 
     if (weightResult.kg === null) {
       const profileRes = await garminGet("/userprofile-service/userprofile/settings", tok.token);
@@ -632,7 +641,7 @@ export default async (req) => {
           profileRes.data?.userData?.measurementSystem
         );
         if (profKg !== null) {
-          weightResult = { kg: profKg, date: null, count: 1, source: "userprofile.settings" };
+          weightResult = { kg: profKg, date: null, sampleId: null, count: 1, source: "userprofile.settings" };
         }
       }
     }
@@ -650,6 +659,9 @@ export default async (req) => {
         calIn,
         km,
         kg: weightResult.kg,
+        weightDate: weightResult.date,
+        weightSampleId: weightResult.sampleId,
+        weightSource: weightResult.source,
         recentRunKm,
         debug: {
           date,
@@ -670,6 +682,7 @@ export default async (req) => {
           summaryKeys: parsedSummary.summaryKeys,
           latestWeightKg: weightResult.kg,
           latestWeightDate: weightResult.date,
+          latestWeightSampleId: weightResult.sampleId,
           weightEntriesFound: weightResult.count,
           weightSource: weightResult.source,
           foodCalories: calIn,
